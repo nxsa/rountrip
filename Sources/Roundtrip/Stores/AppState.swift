@@ -1,0 +1,172 @@
+import Combine
+import Foundation
+import RoundtripCore
+
+@MainActor
+final class AppState: ObservableObject {
+    @Published private(set) var status = NetworkStatus()
+
+    private var accountingEngine = UsageAccountingEngine()
+    private let sampleProvider: NetworkSampleProviding
+    private let store: UsageStore?
+    private let calendar = Calendar.current
+    private var todayStart = Calendar.current.startOfDay(for: Date())
+    private var lastConnectionIdentifier: String?
+    private var loggedNetworkNameWarning = false
+
+    init(
+        sampleProvider: NetworkSampleProviding = SystemNetworkSampleProvider(),
+        store: UsageStore? = nil
+    ) {
+        self.sampleProvider = sampleProvider
+        self.store = store ?? Self.makeDefaultStore()
+
+        if let store = self.store {
+            do {
+                try store.closeOpenSessions(at: Date())
+                refreshSummaries(at: Date())
+                RoundtripDiagnostics.persistence.info("Local usage database opened")
+            } catch {
+                status.persistenceError = error.localizedDescription
+                RoundtripDiagnostics.persistence.error("Could not recover local usage database: \(error.localizedDescription, privacy: .public)")
+            }
+        } else {
+            RoundtripDiagnostics.persistence.error("Local usage database unavailable; monitoring will remain in memory")
+        }
+
+        self.sampleProvider.onSample = { [weak self] sample in
+            Task { @MainActor [weak self] in
+                self?.consume(sample)
+            }
+        }
+        self.sampleProvider.start()
+    }
+
+    func selectPeriod(_ period: UsagePeriod) {
+        guard status.selectedPeriod != period else { return }
+        RoundtripDiagnostics.ui.info("Selected overview period \(period.rawValue, privacy: .public)")
+        status.selectedPeriod = period
+        refreshSummaries(at: Date())
+    }
+
+    func selectNetwork(_ connection: NetworkConnection) {
+        RoundtripDiagnostics.ui.info("Opened network detail for interface \(connection.interfaceName, privacy: .public)")
+        status.selectedNetwork = connection
+        status.detailPeriod = .today
+        refreshNetworkDetail(at: Date())
+    }
+
+    func selectDetailPeriod(_ period: UsagePeriod) {
+        guard status.detailPeriod != period else { return }
+        RoundtripDiagnostics.ui.info("Selected network detail period \(period.rawValue, privacy: .public)")
+        status.detailPeriod = period
+        refreshNetworkDetail(at: Date())
+    }
+
+    private func consume(_ sample: NetworkSample) {
+        let sampleDay = Calendar.current.startOfDay(for: sample.date)
+        if sampleDay != todayStart {
+            todayStart = sampleDay
+        }
+
+        let event = accountingEngine.process(sample)
+        let connectionIdentifier = sample.connection?.identifier
+        if connectionIdentifier != lastConnectionIdentifier {
+            if let connection = sample.connection {
+                RoundtripDiagnostics.monitoring.info("Network session changed on interface \(connection.interfaceName, privacy: .public)")
+            } else {
+                RoundtripDiagnostics.monitoring.info("Network disconnected; active session closed")
+            }
+            lastConnectionIdentifier = connectionIdentifier
+            loggedNetworkNameWarning = false
+        }
+
+        if sample.connection?.networkNameAvailable == false, !loggedNetworkNameWarning {
+            RoundtripDiagnostics.monitoring.warning("Wi-Fi name unavailable; continuing with interface attribution")
+            loggedNetworkNameWarning = true
+        }
+        if event.startedNewSession, let session = event.activeSession {
+            RoundtripDiagnostics.monitoring.info("Started usage session on interface \(session.connection.interfaceName, privacy: .public)")
+        }
+        if let completedSession = event.completedSession {
+            RoundtripDiagnostics.monitoring.info("Closed usage session on interface \(completedSession.connection.interfaceName, privacy: .public); bytes=\(completedSession.totalBytes, privacy: .public)")
+        }
+        if event.resetBaseline {
+            RoundtripDiagnostics.monitoring.warning("Interface counters moved backwards; baseline reset")
+        }
+        status.connection = sample.connection
+        status.currentSession = event.activeSession
+        status.lastSampleDate = sample.date
+        status.didResetBaseline = event.resetBaseline
+
+        if let store {
+            do {
+                try store.record(
+                    event: event,
+                    observedAt: sample.date,
+                    bucketStart: UsageAggregator.bucketStart(for: sample.date, calendar: calendar)
+                )
+                refreshSummaries(at: sample.date)
+                status.persistenceError = nil
+            } catch {
+                status.persistenceError = error.localizedDescription
+                RoundtripDiagnostics.persistence.error("Could not persist usage sample: \(error.localizedDescription, privacy: .public)")
+            }
+        } else {
+            status.today.add(event.delta)
+            if status.selectedPeriod == .today {
+                status.selectedSummary = status.today
+            }
+        }
+    }
+
+    private func refreshSummaries(at date: Date) {
+        guard let store else { return }
+        let todayInterval = UsageAggregator.range(for: .today, now: date, calendar: calendar)
+        let selectedInterval = UsageAggregator.range(
+            for: status.selectedPeriod,
+            now: date,
+            calendar: calendar
+        )
+        do {
+            status.today = try store.summary(in: todayInterval)
+            status.selectedSummary = try store.summary(in: selectedInterval)
+            status.networks = try store.networkUsages(in: selectedInterval)
+            refreshNetworkDetail(at: date)
+        } catch {
+            status.persistenceError = error.localizedDescription
+        }
+    }
+
+    private func refreshNetworkDetail(at date: Date) {
+        guard let store, let connection = status.selectedNetwork else {
+            status.detailSummary = UsageSummary()
+            status.detailChartPoints = []
+            return
+        }
+
+        let interval = UsageAggregator.range(
+            for: status.detailPeriod,
+            now: date,
+            calendar: calendar
+        )
+        do {
+            status.detailSummary = try store.summary(
+                in: interval,
+                networkIdentifier: connection.identifier
+            )
+            status.detailChartPoints = try store.chartPoints(
+                in: interval,
+                networkIdentifier: connection.identifier,
+                granularity: UsageAggregator.chartGranularity(for: status.detailPeriod),
+                calendar: calendar
+            )
+        } catch {
+            status.persistenceError = error.localizedDescription
+        }
+    }
+
+    private static func makeDefaultStore() -> UsageStore? {
+        try? UsageStore(databaseURL: UsageStore.defaultDatabaseURL)
+    }
+}

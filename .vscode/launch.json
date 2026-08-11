@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:rountrip}",
+            "name": "Debug Roundtrip",
+            "target": "Roundtrip",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Roundtrip"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:rountrip}",
+            "name": "Release Roundtrip",
+            "target": "Roundtrip",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Roundtrip"
+        }
+    ]
+}

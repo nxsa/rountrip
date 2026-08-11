@@ -1,0 +1,138 @@
+import Foundation
+
+public enum UsagePeriod: String, CaseIterable, Codable, Hashable, Sendable {
+    case today
+    case yesterday
+    case thisWeek
+    case lastWeek
+    case thisMonth
+    case lastMonth
+
+    public var title: String {
+        switch self {
+        case .today: "Today"
+        case .yesterday: "Yesterday"
+        case .thisWeek: "This Week"
+        case .lastWeek: "Last Week"
+        case .thisMonth: "This Month"
+        case .lastMonth: "Last Month"
+        }
+    }
+
+    public var shortTitle: String {
+        switch self {
+        case .today: "Today"
+        case .thisWeek: "Week"
+        case .thisMonth: "Month"
+        default: title
+        }
+    }
+}
+
+public enum UsageChartGranularity: Hashable, Sendable {
+    case hourly
+    case daily
+    case weekly
+}
+
+public enum UsageAggregator {
+    public static func range(
+        for period: UsagePeriod,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> DateInterval {
+        switch period {
+        case .today:
+            return dayRange(containing: now, calendar: calendar)
+        case .yesterday:
+            let today = dayRange(containing: now, calendar: calendar)
+            let start = calendar.date(byAdding: .day, value: -1, to: today.start)!
+            return DateInterval(start: start, end: today.start)
+        case .thisWeek:
+            return calendar.dateInterval(of: .weekOfYear, for: now) ?? dayRange(containing: now, calendar: calendar)
+        case .lastWeek:
+            let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)
+                ?? dayRange(containing: now, calendar: calendar)
+            let start = calendar.date(byAdding: .weekOfYear, value: -1, to: thisWeek.start)!
+            return DateInterval(start: start, end: thisWeek.start)
+        case .thisMonth:
+            return calendar.dateInterval(of: .month, for: now) ?? dayRange(containing: now, calendar: calendar)
+        case .lastMonth:
+            let thisMonth = calendar.dateInterval(of: .month, for: now)
+                ?? dayRange(containing: now, calendar: calendar)
+            let start = calendar.date(byAdding: .month, value: -1, to: thisMonth.start)!
+            return DateInterval(start: start, end: thisMonth.start)
+        }
+    }
+
+    public static func bucketStart(for date: Date, calendar: Calendar = .current) -> Date {
+        calendar.dateInterval(of: .minute, for: date)?.start ?? date
+    }
+
+    public static func summarize(
+        buckets: [UsageBucket],
+        in interval: DateInterval,
+        networkIdentifier: String? = nil
+    ) -> UsageSummary {
+        buckets.reduce(into: UsageSummary()) { summary, bucket in
+            guard interval.contains(bucket.startedAt),
+                  networkIdentifier == nil || bucket.networkIdentifier == networkIdentifier else {
+                return
+            }
+            summary.add(InterfaceCounters(
+                receivedBytes: bucket.downloadedBytes,
+                sentBytes: bucket.uploadedBytes
+            ))
+        }
+    }
+
+    public static func chartGranularity(for period: UsagePeriod) -> UsageChartGranularity {
+        switch period {
+        case .today, .yesterday:
+            .hourly
+        case .thisWeek, .lastWeek, .thisMonth, .lastMonth:
+            .daily
+        }
+    }
+
+    public static func chartPoints(
+        from buckets: [UsageBucket],
+        in interval: DateInterval,
+        networkIdentifier: String? = nil,
+        granularity: UsageChartGranularity,
+        calendar: Calendar = .current
+    ) -> [UsageChartPoint] {
+        var summaries: [Date: UsageSummary] = [:]
+
+        for bucket in buckets {
+            guard interval.contains(bucket.startedAt),
+                  networkIdentifier == nil || bucket.networkIdentifier == networkIdentifier else {
+                continue
+            }
+
+            let dateComponent: Calendar.Component
+            switch granularity {
+            case .hourly: dateComponent = .hour
+            case .daily: dateComponent = .day
+            case .weekly: dateComponent = .weekOfYear
+            }
+            let pointDate = calendar.dateInterval(of: dateComponent, for: bucket.startedAt)?.start
+                ?? bucket.startedAt
+            var summary = summaries[pointDate] ?? UsageSummary()
+            summary.add(InterfaceCounters(
+                receivedBytes: bucket.downloadedBytes,
+                sentBytes: bucket.uploadedBytes
+            ))
+            summaries[pointDate] = summary
+        }
+
+        return summaries
+            .sorted { $0.key < $1.key }
+            .map { UsageChartPoint(date: $0.key, summary: $0.value) }
+    }
+
+    private static func dayRange(containing date: Date, calendar: Calendar) -> DateInterval {
+        calendar.dateInterval(of: .day, for: date)
+            ?? DateInterval(start: date, duration: 24 * 60 * 60)
+    }
+}

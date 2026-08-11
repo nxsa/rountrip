@@ -1,0 +1,153 @@
+import Foundation
+import XCTest
+@testable import RoundtripCore
+
+final class UsageStoreTests: XCTestCase {
+    private var databaseURL: URL!
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    override func setUpWithError() throws {
+        databaseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RoundtripTests-\(UUID().uuidString)")
+            .appendingPathExtension("sqlite")
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: databaseURL)
+        try? FileManager.default.removeItem(at: URL(fileURLWithPath: databaseURL.path + "-wal"))
+        try? FileManager.default.removeItem(at: URL(fileURLWithPath: databaseURL.path + "-shm"))
+        databaseURL = nil
+    }
+
+    func testUsageSurvivesStoreReopenAndOpenSessionRecovery() throws {
+        let connection = NetworkConnection(
+            identifier: "en0:WiFi A",
+            displayName: "WiFi A",
+            interfaceName: "en0"
+        )
+        let firstDate = date("2024-03-13T10:00:00Z")
+        let secondDate = date("2024-03-13T10:00:10Z")
+        var engine = UsageAccountingEngine()
+
+        do {
+            let store = try UsageStore(databaseURL: databaseURL)
+            let firstEvent = engine.process(NetworkSample(
+                date: firstDate,
+                connection: connection,
+                counters: InterfaceCounters(receivedBytes: 1_000, sentBytes: 100)
+            ))
+            try store.record(
+                event: firstEvent,
+                observedAt: firstDate,
+                bucketStart: UsageAggregator.bucketStart(for: firstDate, calendar: calendar)
+            )
+
+            let secondEvent = engine.process(NetworkSample(
+                date: secondDate,
+                connection: connection,
+                counters: InterfaceCounters(receivedBytes: 1_250, sentBytes: 140)
+            ))
+            try store.record(
+                event: secondEvent,
+                observedAt: secondDate,
+                bucketStart: UsageAggregator.bucketStart(for: secondDate, calendar: calendar)
+            )
+
+            let today = UsageAggregator.range(for: .today, now: secondDate, calendar: calendar)
+            XCTAssertEqual(
+                try store.summary(in: today),
+                UsageSummary(downloadedBytes: 250, uploadedBytes: 40)
+            )
+        }
+
+        let reopenedStore = try UsageStore(databaseURL: databaseURL)
+        let today = UsageAggregator.range(for: .today, now: secondDate, calendar: calendar)
+        XCTAssertEqual(
+            try reopenedStore.summary(in: today),
+            UsageSummary(downloadedBytes: 250, uploadedBytes: 40)
+        )
+        XCTAssertEqual(try reopenedStore.sessions().count, 1)
+        XCTAssertEqual(try reopenedStore.closeOpenSessions(at: date("2024-03-13T10:01:00Z")), 0)
+        XCTAssertEqual(try reopenedStore.sessions().first?.endedAt, date("2024-03-13T10:01:00Z"))
+    }
+
+    func testNetworkTotalsRemainSeparated() throws {
+        let first = NetworkConnection(identifier: "en0:WiFi A", displayName: "WiFi A", interfaceName: "en0")
+        let second = NetworkConnection(identifier: "en1:WiFi B", displayName: "WiFi B", interfaceName: "en1")
+        let firstDate = date("2024-03-13T10:00:00Z")
+        let secondDate = date("2024-03-13T11:00:00Z")
+        var engine = UsageAccountingEngine()
+        let store = try UsageStore(databaseURL: databaseURL)
+
+        _ = try record(
+            store: store,
+            engine: &engine,
+            sample: NetworkSample(
+                date: firstDate,
+                connection: first,
+                counters: InterfaceCounters(receivedBytes: 10, sentBytes: 1)
+            )
+        )
+        _ = try record(
+            store: store,
+            engine: &engine,
+            sample: NetworkSample(
+                date: date("2024-03-13T10:00:10Z"),
+                connection: first,
+                counters: InterfaceCounters(receivedBytes: 110, sentBytes: 11)
+            )
+        )
+        _ = try record(
+            store: store,
+            engine: &engine,
+            sample: NetworkSample(
+                date: secondDate,
+                connection: second,
+                counters: InterfaceCounters(receivedBytes: 5, sentBytes: 2)
+            )
+        )
+        _ = try record(
+            store: store,
+            engine: &engine,
+            sample: NetworkSample(
+                date: date("2024-03-13T11:00:10Z"),
+                connection: second,
+                counters: InterfaceCounters(receivedBytes: 45, sentBytes: 7)
+            )
+        )
+
+        let today = UsageAggregator.range(for: .today, now: secondDate, calendar: calendar)
+        let usages = try store.networkUsages(in: today)
+
+        XCTAssertEqual(usages.map(\.connection.displayName), ["WiFi A", "WiFi B"])
+        XCTAssertEqual(usages[0].summary, UsageSummary(downloadedBytes: 100, uploadedBytes: 10))
+        XCTAssertEqual(usages[1].summary, UsageSummary(downloadedBytes: 40, uploadedBytes: 5))
+        XCTAssertEqual(
+            try store.summary(in: today),
+            UsageSummary(downloadedBytes: 140, uploadedBytes: 15)
+        )
+    }
+
+    @discardableResult
+    private func record(
+        store: UsageStore,
+        engine: inout UsageAccountingEngine,
+        sample: NetworkSample
+    ) throws -> AccountingEvent {
+        let event = engine.process(sample)
+        try store.record(
+            event: event,
+            observedAt: sample.date,
+            bucketStart: UsageAggregator.bucketStart(for: sample.date, calendar: calendar)
+        )
+        return event
+    }
+
+    private func date(_ value: String) -> Date {
+        ISO8601DateFormatter().date(from: value)!
+    }
+}
