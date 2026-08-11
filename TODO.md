@@ -45,4 +45,12 @@
 - [ ] Run the real-device reliability matrix for network switching, sleep/wake, restart, VPN, Ethernet, and long transfers
 - [ ] Verify the complete MVP acceptance checklist
 - [x] Run the full test suite and build script
-- [ ] Commit the completed implementation and open a pull request
+- [x] Add README.md with build, architecture, and verification notes
+- [x] Commit the initial implementation
+- [ ] Open a pull request for the completed implementation
+
+## Verification notes
+
+- Calendar boundary, chart grouping, persistence, accounting, and reliability tests pass.
+- The app bundle builds and launches successfully with `./script/build_and_run.sh --verify`.
+- Live period-selector inspection is still open because macOS accessibility and screen-capture access are unavailable in the current environment.
