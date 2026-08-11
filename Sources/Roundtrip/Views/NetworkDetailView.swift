@@ -50,14 +50,13 @@ struct NetworkDetailView: View {
                     get: { state.status.detailPeriod },
                     set: { state.selectDetailPeriod($0) }
                 )) {
-                    ForEach([UsagePeriod.today, .thisWeek, .thisMonth], id: \.self) { period in
-                        Text(period.shortTitle)
+                    ForEach(UsagePeriod.allCases, id: \.self) { period in
+                        Text(period.title)
                             .tag(period)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 220)
+                .pickerStyle(.menu)
+                .frame(width: 170)
             }
 
             Text(UsageByteFormatter.string(from: state.status.detailSummary.totalBytes))

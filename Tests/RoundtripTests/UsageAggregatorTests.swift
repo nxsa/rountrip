@@ -31,6 +31,16 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertEqual(lastMonth.end, thisMonth.start)
     }
 
+    func testAllCalendarPeriodsHaveSelectableTitles() {
+        XCTAssertEqual(
+            UsagePeriod.allCases.map(\.title),
+            ["Today", "Yesterday", "This Week", "Last Week", "This Month", "Last Month"]
+        )
+        XCTAssertEqual(UsagePeriod.today.shortTitle, "Today")
+        XCTAssertEqual(UsagePeriod.thisWeek.shortTitle, "Week")
+        XCTAssertEqual(UsagePeriod.thisMonth.shortTitle, "Month")
+    }
+
     func testSummaryFiltersBucketsByDateAndNetwork() {
         let interval = DateInterval(
             start: date("2024-03-13T00:00:00Z"),

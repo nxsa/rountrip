@@ -25,6 +25,7 @@
 - [x] Persist usage buckets and recover state after relaunch
 - [x] Implement today, yesterday, week, and month aggregation
 - [x] Implement per-network and all-network totals
+- [x] Expose all calendar periods in overview and network detail selectors
 - [x] Implement download, upload, and total calculations
 - [x] Add persistence and aggregation tests
 
@@ -34,7 +35,7 @@
 - [x] Build the overview window
 - [x] Build network detail views and historical chart
 - [x] Build Settings with launch-at-login and sampling preferences
-- [ ] Add native commands, keyboard paths, and window behavior
+- [x] Add native commands, keyboard paths, and window behavior
 - [x] Support Light/Dark Mode and reduced motion
 - [x] Add useful empty, disconnected, and permission-degraded states
 
@@ -53,4 +54,8 @@
 
 - Calendar boundary, chart grouping, persistence, accounting, and reliability tests pass.
 - The app bundle builds and launches successfully with `./script/build_and_run.sh --verify`.
-- Live period-selector inspection is still open because macOS accessibility and screen-capture access are unavailable in the current environment.
+- The overview and network-detail UI expose today, yesterday, this week, last week, this month, and last month.
+- The native `Roundtrip` command menu exposes overview, period, and network-detail actions with keyboard shortcuts.
+- Wi-Fi is active on `en0` in the current environment and the app restart smoke check passed.
+- Ethernet is inactive, no VPN route is active, and sleep/wake plus long-transfer checks require manual device conditions or an explicit traffic workload.
+- Live period-selector and shortcut inspection is still open because macOS accessibility and screen-capture access are unavailable in the current environment.

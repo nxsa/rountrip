@@ -44,14 +44,13 @@ struct OverviewView: View {
                     get: { state.status.selectedPeriod },
                     set: { state.selectPeriod($0) }
                 )) {
-                    ForEach([UsagePeriod.today, .thisWeek, .thisMonth], id: \.self) { period in
-                        Text(period.shortTitle)
+                    ForEach(UsagePeriod.allCases, id: \.self) { period in
+                        Text(period.title)
                             .tag(period)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 220)
+                .pickerStyle(.menu)
+                .frame(width: 170)
             }
             Text(UsageByteFormatter.string(from: state.status.selectedSummary.totalBytes))
                 .font(.system(size: 42, weight: .semibold, design: .rounded))

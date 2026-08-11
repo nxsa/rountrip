@@ -14,10 +14,13 @@ struct RoundtripApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("Roundtrip", id: "main") {
+        WindowGroup("Roundtrip", id: "main") {
             ContentView(state: state)
         }
         .defaultSize(width: 760, height: 560)
+        .commands {
+            RoundtripCommands(state: state)
+        }
 
         Window("Network Detail", id: "network-detail") {
             NetworkDetailView(state: state)

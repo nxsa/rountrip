@@ -8,7 +8,7 @@ It has no account, cloud sync, or analytics service. Usage data is stored locall
 
 The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented.
 
-The accounting and persistence paths are verified by the test suite. The live app bundle also builds and launches successfully. Direct period-selector inspection remains open because this environment does not grant macOS accessibility or screen-capture access to the running app.
+The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. The live app bundle builds and launches successfully. Direct UI action inspection remains open because this environment does not grant macOS accessibility or screen-capture access to the running app.
 
 ## Requirements
 
@@ -53,10 +53,15 @@ Network samples are converted into session events by `UsageAccountingEngine`, st
 | --- | --- | --- |
 | 2026-08-11 | Repository bootstrap and initial push | Complete |
 | 2026-08-11 | Calendar aggregation tests (`UsageAggregatorTests`) | Complete: 3 focused tests passed |
-| 2026-08-11 | Full SwiftPM test suite | Complete: 13 tests passed |
+| 2026-08-11 | Full SwiftPM test suite | Complete: 14 tests passed |
 | 2026-08-11 | App bundle build and process launch (`--verify`) | Complete |
-| 2026-08-11 | Live macOS period-selector verification | Blocked: accessibility and screen capture unavailable |
-| 2026-08-11 | Real-device reliability matrix | Pending |
+| 2026-08-11 | Calendar selector coverage and native command compilation | Complete |
+| 2026-08-11 | Live macOS period-selector and shortcut inspection | Blocked: accessibility and screen capture unavailable |
+| 2026-08-11 | Wi-Fi smoke check on active `en0` | Complete: active path observed and app relaunched |
+| 2026-08-11 | Ethernet device check | Not run: no active Ethernet path |
+| 2026-08-11 | VPN device check | Not run: no active VPN route |
+| 2026-08-11 | Sleep/wake reliability check | Not run: requires a physical system sleep/wake transition |
+| 2026-08-11 | Long-transfer reliability check | Not run: requires an explicit traffic workload and duration |
 
 ## Project tracking
 

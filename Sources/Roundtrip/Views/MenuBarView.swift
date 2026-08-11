@@ -51,7 +51,6 @@ struct MenuBarView: View {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .keyboardShortcut("d", modifiers: [.command])
 
             if #available(macOS 14.0, *) {
                 SettingsLink {
@@ -66,7 +65,6 @@ struct MenuBarView: View {
             Button("Quit Roundtrip") {
                 NSApplication.shared.terminate(nil)
             }
-            .keyboardShortcut("q", modifiers: [.command])
         }
         .padding(16)
         .frame(width: 300)
