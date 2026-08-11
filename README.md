@@ -61,7 +61,7 @@ Network samples are converted into session events by `UsageAccountingEngine`, st
 | 2026-08-11 | Ethernet device check | Not run: no active Ethernet path |
 | 2026-08-11 | VPN device check | Not run: no active VPN route |
 | 2026-08-11 | Sleep/wake reliability check | Not run: requires a physical system sleep/wake transition |
-| 2026-08-11 | Long-transfer reliability check | Not run: requires an explicit traffic workload and duration |
+| 2026-08-11 | Long-transfer reliability check | Complete: 5 MB over 38 seconds; three minute buckets persisted |
 
 ## Project tracking
 

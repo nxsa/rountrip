@@ -44,6 +44,12 @@
 - [x] Add structured diagnostics for network and accounting events
 - [x] Add deterministic reliability scenarios for network switching, sleep/wake, restart, VPN, Ethernet, and long transfers
 - [ ] Run the real-device reliability matrix for network switching, sleep/wake, restart, VPN, Ethernet, and long transfers
+- [x] Run the active Wi-Fi sampling smoke check
+- [x] Run the app restart smoke check
+- [x] Run a bounded long-transfer persistence check
+- [ ] Run with an active Ethernet path
+- [ ] Run with an active VPN route
+- [ ] Run a physical sleep/wake transition
 - [ ] Verify the complete MVP acceptance checklist
 - [x] Run the full test suite and build script
 - [x] Add README.md with build, architecture, and verification notes
@@ -57,5 +63,8 @@
 - The overview and network-detail UI expose today, yesterday, this week, last week, this month, and last month.
 - The native `Roundtrip` command menu exposes overview, period, and network-detail actions with keyboard shortcuts.
 - Wi-Fi is active on `en0` in the current environment and the app restart smoke check passed.
-- Ethernet is inactive, no VPN route is active, and sleep/wake plus long-transfer checks require manual device conditions or an explicit traffic workload.
+- The bounded long-transfer check passed: 5 MB over 38 seconds produced three persisted minute buckets on `en0`.
+- Ethernet is inactive, no VPN route is active, and sleep/wake requires a manual device transition.
+- Ethernet and VPN real-device checks remain pending until those paths are active.
+- Sleep/wake remains pending until a physical system sleep/wake transition can be performed safely.
 - Live period-selector and shortcut inspection is still open because macOS accessibility and screen-capture access are unavailable in the current environment.
