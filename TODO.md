@@ -30,6 +30,8 @@
 - [x] Expose all calendar periods in overview and network detail selectors
 - [x] Implement download, upload, and total calculations
 - [x] Add persistence and aggregation tests
+- [x] Add a confirmation-protected Reset Today action
+- [x] Preserve previous periods when resetting today
 
 ## Native macOS experience
 
@@ -69,6 +71,7 @@
 - The bounded long-transfer check passed: 5 MB over 38 seconds produced three persisted minute buckets on `en0`.
 - Live verification recorded the connected SSID as `Starfleet` with the stable key `wifi:ssid:Starfleet`.
 - The app bundle now declares the macOS location usage strings required for SSID access. Historical generic `Wi-Fi` rows cannot be renamed retroactively.
+- Usage history is stored locally in SQLite without an automatic retention limit; Reset Today deletes only current-day buckets, while Clear History remains the full-history operation.
 - Ethernet is inactive, no VPN route is active, and sleep/wake requires a manual device transition.
 - Ethernet and VPN real-device checks remain pending until those paths are active.
 - Sleep/wake remains pending until a physical system sleep/wake transition can be performed safely.

@@ -1,9 +1,11 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @ObservedObject var state: AppState
     @AppStorage("samplingInterval") private var samplingInterval = 10.0
     @State private var launchAtLogin = LaunchAtLoginManager.isEnabled
     @State private var launchAtLoginError: String?
+    @State private var showingResetConfirmation = false
 
     var body: some View {
         Form {
@@ -41,11 +43,29 @@ struct SettingsView: View {
                 Text("Usage is measured on this Mac and may differ from your provider's meter.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("Previous periods are stored locally until you clear them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Reset Today…", role: .destructive) {
+                    showingResetConfirmation = true
+                }
             }
         }
         .formStyle(.grouped)
         .frame(width: 420)
         .padding()
+        .confirmationDialog(
+            "Reset today’s tracking?",
+            isPresented: $showingResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reset Today", role: .destructive) {
+                state.resetToday()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes only usage recorded since local midnight. Previous days remain stored on this Mac.")
+        }
     }
 
     private var launchAtLoginBinding: Binding<Bool> {

@@ -52,6 +52,26 @@ final class AppState: ObservableObject {
         refreshSummaries(at: Date())
     }
 
+    func resetToday() {
+        let interval = UsageAggregator.range(for: .today, now: Date(), calendar: calendar)
+
+        do {
+            try store?.clearUsage(in: interval)
+            status.didResetToday = true
+            status.persistenceError = nil
+            status.today = UsageSummary()
+            status.networks = []
+            if status.selectedPeriod == .today {
+                status.selectedSummary = UsageSummary()
+            }
+            refreshNetworkDetail(at: Date())
+            RoundtripDiagnostics.persistence.info("Reset usage buckets for the current local calendar day")
+        } catch {
+            status.persistenceError = error.localizedDescription
+            RoundtripDiagnostics.persistence.error("Could not reset today’s usage: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func selectNetwork(_ connection: NetworkConnection) {
         RoundtripDiagnostics.ui.info("Opened network detail for interface \(connection.interfaceName, privacy: .public)")
         status.selectedNetwork = connection
@@ -68,6 +88,7 @@ final class AppState: ObservableObject {
 
     private func consume(_ sample: NetworkSample) {
         let event = accountingEngine.process(sample)
+        status.didResetToday = false
         let connectionIdentifier = sample.connection?.identifier
         if connectionIdentifier != lastConnectionIdentifier {
             if let connection = sample.connection {

@@ -166,6 +166,50 @@ final class UsageStoreTests: XCTestCase {
         )
     }
 
+    func testResetTodayRemovesOnlyCurrentDayBucketsAndPreservesHistory() throws {
+        let connection = NetworkConnection(
+            identifier: "wifi:ssid:Studio",
+            displayName: "Studio",
+            interfaceName: "en0"
+        )
+        let yesterday = date("2024-03-12T10:00:00Z")
+        let today = date("2024-03-13T10:00:00Z")
+        var engine = UsageAccountingEngine()
+        let store = try UsageStore(databaseURL: databaseURL)
+
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: yesterday,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 10, sentBytes: 1)
+        ))
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: date("2024-03-12T10:00:10Z"),
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 110, sentBytes: 11)
+        ))
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: today,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 210, sentBytes: 21)
+        ))
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: date("2024-03-13T10:00:10Z"),
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 310, sentBytes: 31)
+        ))
+
+        let todayInterval = UsageAggregator.range(for: .today, now: today, calendar: calendar)
+        let yesterdayInterval = UsageAggregator.range(for: .yesterday, now: today, calendar: calendar)
+        try store.clearUsage(in: todayInterval)
+
+        XCTAssertEqual(try store.summary(in: todayInterval), UsageSummary())
+        XCTAssertEqual(
+            try store.summary(in: yesterdayInterval),
+            UsageSummary(downloadedBytes: 100, uploadedBytes: 10)
+        )
+        XCTAssertEqual(try store.sessions().count, 1)
+    }
+
     @discardableResult
     private func record(
         store: UsageStore,

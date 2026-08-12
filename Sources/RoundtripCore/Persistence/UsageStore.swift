@@ -200,6 +200,18 @@ public final class UsageStore {
         }
     }
 
+    /// Removes usage buckets for one calendar interval while preserving all older history.
+    /// Session rows remain intact so an active connection can continue across the reset.
+    public func clearUsage(in interval: DateInterval) throws {
+        try database.execute(
+            "DELETE FROM usage_buckets WHERE started_at >= ? AND started_at < ?",
+            values: [
+                .real(interval.start.timeIntervalSince1970),
+                .real(interval.end.timeIntervalSince1970)
+            ]
+        )
+    }
+
     private func migrate() throws {
         try database.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
 

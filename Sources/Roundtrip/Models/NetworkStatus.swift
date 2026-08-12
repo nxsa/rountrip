@@ -14,6 +14,7 @@ struct NetworkStatus {
     var detailChartPoints: [UsageChartPoint] = []
     var currentSession: UsageSession?
     var didResetBaseline = false
+    var didResetToday = false
     var persistenceError: String?
 
     var networkNameWarning: String? {

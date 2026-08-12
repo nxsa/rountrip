@@ -88,7 +88,7 @@ struct OverviewView: View {
                 ForEach(state.status.networks) { usage in
                     networkRow(connection: usage.connection, summary: usage.summary)
                 }
-            } else if let connection = state.status.connection {
+            } else if let connection = state.status.connection, !state.status.didResetToday {
                 networkRow(
                     connection: connection,
                     summary: UsageSummary(
