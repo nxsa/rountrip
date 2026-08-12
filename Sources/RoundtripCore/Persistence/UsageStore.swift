@@ -159,6 +159,19 @@ public final class UsageStore {
         )
     }
 
+    public func hourlyChartPoints(
+        in interval: DateInterval,
+        networkIdentifier: String? = nil,
+        calendar: Calendar = .current
+    ) throws -> [UsageChartPoint] {
+        UsageAggregator.hourlyChartPoints(
+            from: try buckets(in: interval),
+            in: interval,
+            networkIdentifier: networkIdentifier,
+            calendar: calendar
+        )
+    }
+
     public func sessions() throws -> [UsageSession] {
         let sql = """
         SELECT s.id, n.id, n.display_name, n.interface_name,
