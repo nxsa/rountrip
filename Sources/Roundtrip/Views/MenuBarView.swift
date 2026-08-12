@@ -7,39 +7,56 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showingResetConfirmation = false
 
+    private let calendar = Calendar.autoupdatingCurrent
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            Divider()
+        VStack(spacing: 0) {
             if showingResetConfirmation {
                 resetConfirmation
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(16)
             } else {
-                todaySummary
-                hourlyChart
+                header
+                    .frame(height: 48)
+                    .padding(.horizontal, 12)
+                Divider()
+                metrics
+                    .frame(height: 48)
+                    .padding(.horizontal, 12)
+                Divider()
+                chart
+                    .frame(height: 96)
+                    .padding(.horizontal, 12)
                 Divider()
                 footer
+                    .frame(height: 48)
+                    .padding(.horizontal, 12)
             }
         }
-        .padding(16)
-        .frame(width: 320)
+        .frame(width: 320, height: 242)
         .onAppear {
             state.refresh()
+        }
+        .onDisappear {
+            showingResetConfirmation = false
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.green)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 1) {
                 Text(state.status.connection?.displayName ?? "No network")
-                    .font(.headline)
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
                 Text(connectionSubtitle)
-                    .font(.caption)
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                if let warning = state.status.networkNameWarning {
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 0)
@@ -48,10 +65,13 @@ struct MenuBarView: View {
                 showingResetConfirmation = true
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 24, height: 24)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(Color.secondary.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help("Reset today’s tracking")
             .accessibilityLabel("Reset today’s tracking")
         }
@@ -64,26 +84,124 @@ struct MenuBarView: View {
         return "Connected · \(durationString(since: session.startedAt))"
     }
 
-    private var todaySummary: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Today")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(UsageByteFormatter.string(from: state.status.today.totalBytes))
-                .font(.title2.weight(.semibold))
-            HStack {
-                Label(
-                    UsageByteFormatter.string(from: state.status.today.downloadedBytes),
-                    systemImage: "arrow.down"
-                )
-                Spacer()
-                Label(
-                    UsageByteFormatter.string(from: state.status.today.uploadedBytes),
-                    systemImage: "arrow.up"
-                )
+    private var metrics: some View {
+        HStack(spacing: 0) {
+            metric(
+                title: "Total",
+                value: state.status.today.totalBytes,
+                symbol: "gauge",
+                color: .secondary,
+                emphasis: true
+            )
+            metric(
+                title: "Down",
+                value: state.status.today.downloadedBytes,
+                symbol: "arrow.down",
+                color: .accentColor,
+                emphasis: false
+            )
+            metric(
+                title: "Up",
+                value: state.status.today.uploadedBytes,
+                symbol: "arrow.up",
+                color: .green,
+                emphasis: false
+            )
+        }
+    }
+
+    private func metric(
+        title: String,
+        value: UInt64,
+        symbol: String,
+        color: Color,
+        emphasis: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: symbol)
             }
-            .font(.caption)
+            .font(.system(size: 13))
+            .foregroundStyle(color)
+            Text(UsageByteFormatter.string(from: value))
+                .font(.system(size: emphasis ? 21 : 18, weight: emphasis ? .semibold : .regular))
+                .foregroundStyle(emphasis ? .primary : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var chart: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { geometry in
+                let points = state.status.todayChartPoints
+                let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
+                let gap: CGFloat = 2
+                let barWidth = max(
+                    (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
+                    1
+                )
+                let currentHour = calendar.dateInterval(of: .hour, for: Date())?.start
+
+                HStack(alignment: .bottom, spacing: gap) {
+                    ForEach(points) { point in
+                        let height = CGFloat(point.summary.totalBytes) / CGFloat(maximum) * 68
+                        let isCurrent = currentHour.map { point.date >= $0 } ?? false
+                        Rectangle()
+                            .fill(isCurrent ? Color.accentColor : Color.accentColor.opacity(0.2))
+                            .frame(width: barWidth, height: max(height, point.summary.totalBytes == 0 ? 0 : 2))
+                            .clipShape(RoundedRectangle(cornerRadius: 2))
+                            .frame(height: 68, alignment: .bottom)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(point.date.formatted(date: .omitted, time: .shortened))
+                            .accessibilityValue(UsageByteFormatter.string(from: point.summary.totalBytes))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+            .frame(height: 70)
+
+            HStack {
+                Text("12 AM")
+                Spacer()
+                Text("6 AM")
+                Spacer()
+                Text("12 PM")
+                Spacer()
+                Text("6 PM")
+                Spacer()
+                Text("Now")
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Today’s hourly usage")
+    }
+
+    private var footer: some View {
+        HStack(alignment: .center) {
+            Button("Open Roundtrip…") {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .font(.system(size: 13))
+
+            Spacer()
+
+            Button("Quit ⌘Q") {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.plain)
             .foregroundStyle(.secondary)
+            .font(.system(size: 13))
         }
     }
 
@@ -105,76 +223,6 @@ struct MenuBarView: View {
             }
             .font(.caption)
         }
-    }
-
-    private var hourlyChart: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            GeometryReader { geometry in
-                let points = state.status.todayChartPoints
-                let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-                let spacing = CGFloat(max(points.count - 1, 1)) * 2
-                let barWidth = max((geometry.size.width - spacing) / CGFloat(max(points.count, 1)), 1)
-
-                HStack(alignment: .bottom, spacing: 2) {
-                    ForEach(points) { point in
-                        let totalHeight = CGFloat(point.summary.totalBytes) / CGFloat(maximum) * geometry.size.height
-                        let uploadHeight = point.summary.totalBytes == 0
-                            ? 0
-                            : totalHeight * CGFloat(point.summary.uploadedBytes) / CGFloat(point.summary.totalBytes)
-                        let downloadHeight = totalHeight - uploadHeight
-
-                        VStack(spacing: 0) {
-                            Rectangle()
-                                .fill(Color.green.opacity(0.85))
-                                .frame(width: barWidth, height: uploadHeight)
-                            Rectangle()
-                                .fill(Color.accentColor.opacity(0.9))
-                                .frame(width: barWidth, height: downloadHeight)
-                        }
-                        .frame(width: barWidth, height: geometry.size.height, alignment: .bottom)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(point.date.formatted(date: .omitted, time: .shortened))
-                        .accessibilityValue(UsageByteFormatter.string(from: point.summary.totalBytes))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
-            .frame(height: 56)
-
-            HStack {
-                Text("12 AM")
-                Spacer()
-                Text("6 AM")
-                Spacer()
-                Text("12 PM")
-                Spacer()
-                Text("6 PM")
-                Spacer()
-                Text("Now")
-            }
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Today’s hourly usage")
-    }
-
-    private var footer: some View {
-        HStack {
-            Button("Open Roundtrip…") {
-                openWindow(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            .buttonStyle(.link)
-
-            Spacer()
-
-            Button("Quit ⌘Q") {
-                NSApplication.shared.terminate(nil)
-            }
-            .buttonStyle(.link)
-        }
-        .font(.caption)
     }
 
     private func durationString(since start: Date) -> String {
