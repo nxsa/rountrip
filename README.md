@@ -72,6 +72,7 @@ Wi-Fi network identifiers are stable SSID keys (`wifi:ssid:<name>`). Ethernet, c
 | 2026-08-12 | SSID-based Wi-Fi identity | Complete: live database recorded `Starfleet` as `wifi:ssid:Starfleet` |
 | 2026-08-12 | Reset Today and history preservation | Complete: 17 tests passed; current-day buckets clear while prior periods remain |
 | 2026-08-12 | Reset Today menu placement | Complete: action and confirmation live in the menu bar popover |
+| 2026-08-12 | Reset Today popover interaction | Complete: inline confirmation stays inside the transient menu surface |
 
 ## Project tracking
 

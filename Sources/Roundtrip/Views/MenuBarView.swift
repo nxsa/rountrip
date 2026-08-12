@@ -53,8 +53,27 @@ struct MenuBarView: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
 
-            Button("Reset Today…", role: .destructive) {
-                showingResetConfirmation = true
+            if showingResetConfirmation {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Reset today’s tracking?")
+                        .font(.headline)
+                    Text("Only usage since local midnight will be removed. Previous periods remain stored.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Button("Reset Today", role: .destructive) {
+                            showingResetConfirmation = false
+                            state.resetToday()
+                        }
+                        Button("Cancel") {
+                            showingResetConfirmation = false
+                        }
+                    }
+                }
+            } else {
+                Button("Reset Today…", role: .destructive) {
+                    showingResetConfirmation = true
+                }
             }
 
             if #available(macOS 14.0, *) {
@@ -76,17 +95,8 @@ struct MenuBarView: View {
         .onAppear {
             state.refresh()
         }
-        .confirmationDialog(
-            "Reset today’s tracking?",
-            isPresented: $showingResetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Reset Today", role: .destructive) {
-                state.resetToday()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes only usage recorded since local midnight. Previous days remain stored on this Mac.")
+        .onDisappear {
+            showingResetConfirmation = false
         }
     }
 }
