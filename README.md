@@ -17,7 +17,7 @@ The accounting and persistence paths are verified by the test suite. All six cal
 
 On first launch, allow Roundtrip’s location permission prompt. macOS requires this permission for CoreWLAN to provide the connected Wi-Fi SSID. Without it, Roundtrip safely falls back to an interface-level identity such as “Wi-Fi (SSID unavailable)”.
 
-Roundtrip stores minute-level usage buckets and sessions locally in SQLite with no automatic retention limit. Previous periods remain available until you explicitly clear them. Settings includes **Reset Today**, which removes only the current local-calendar day’s usage buckets and preserves older periods.
+Roundtrip stores minute-level usage buckets and sessions locally in SQLite with no automatic retention limit. Previous periods remain available until you explicitly clear them. The menu bar popover includes **Reset Today**, which removes only the current local-calendar day’s usage buckets and preserves older periods.
 
 ## Build and test
 
@@ -71,6 +71,7 @@ Wi-Fi network identifiers are stable SSID keys (`wifi:ssid:<name>`). Ethernet, c
 | 2026-08-12 | Local-midnight rollover regression tests | Complete: 16 tests passed, including Lagos timezone split |
 | 2026-08-12 | SSID-based Wi-Fi identity | Complete: live database recorded `Starfleet` as `wifi:ssid:Starfleet` |
 | 2026-08-12 | Reset Today and history preservation | Complete: 17 tests passed; current-day buckets clear while prior periods remain |
+| 2026-08-12 | Reset Today menu placement | Complete: action and confirmation live in the menu bar popover |
 
 ## Project tracking
 

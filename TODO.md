@@ -30,7 +30,7 @@
 - [x] Expose all calendar periods in overview and network detail selectors
 - [x] Implement download, upload, and total calculations
 - [x] Add persistence and aggregation tests
-- [x] Add a confirmation-protected Reset Today action
+- [x] Add a confirmation-protected Reset Today action to the menu popover
 - [x] Preserve previous periods when resetting today
 
 ## Native macOS experience

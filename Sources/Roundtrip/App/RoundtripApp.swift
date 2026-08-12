@@ -28,7 +28,7 @@ struct RoundtripApp: App {
         .defaultSize(width: 720, height: 560)
 
         Settings {
-            SettingsView(state: state)
+            SettingsView()
         }
     }
 }

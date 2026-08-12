@@ -5,6 +5,7 @@ import SwiftUI
 struct MenuBarView: View {
     @ObservedObject var state: AppState
     @Environment(\.openWindow) private var openWindow
+    @State private var showingResetConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -52,6 +53,10 @@ struct MenuBarView: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
 
+            Button("Reset Today…", role: .destructive) {
+                showingResetConfirmation = true
+            }
+
             if #available(macOS 14.0, *) {
                 SettingsLink {
                     Text("Settings…")
@@ -70,6 +75,18 @@ struct MenuBarView: View {
         .frame(width: 300)
         .onAppear {
             state.refresh()
+        }
+        .confirmationDialog(
+            "Reset today’s tracking?",
+            isPresented: $showingResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reset Today", role: .destructive) {
+                state.resetToday()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes only usage recorded since local midnight. Previous days remain stored on this Mac.")
         }
     }
 }
