@@ -11,23 +11,19 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             Divider()
-            todaySummary
-            hourlyChart
-            Divider()
-            footer
+            if showingResetConfirmation {
+                resetConfirmation
+            } else {
+                todaySummary
+                hourlyChart
+                Divider()
+                footer
+            }
         }
         .padding(16)
         .frame(width: 320)
         .onAppear {
             state.refresh()
-        }
-        .alert("Reset Today’s Tracking?", isPresented: $showingResetConfirmation) {
-            Button("Reset Today", role: .destructive) {
-                state.resetToday()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Only usage since local midnight will be removed. Previous periods remain stored.")
         }
     }
 
@@ -88,6 +84,26 @@ struct MenuBarView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    private var resetConfirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Reset today’s tracking?")
+                .font(.headline)
+            Text("Only usage since local midnight will be removed. Previous periods remain stored.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
+                Button("Reset Today", role: .destructive) {
+                    state.resetToday()
+                    showingResetConfirmation = false
+                }
+                Button("Cancel") {
+                    showingResetConfirmation = false
+                }
+            }
+            .font(.caption)
         }
     }
 
