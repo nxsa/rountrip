@@ -132,17 +132,52 @@ final class UsageStoreTests: XCTestCase {
         )
     }
 
+    func testUsageDoesNotCrossTheLocalMidnightBoundary() throws {
+        var lagosCalendar = calendar
+        lagosCalendar.timeZone = TimeZone(identifier: "Africa/Lagos")!
+        let connection = NetworkConnection(
+            identifier: "wifi:ssid:Studio",
+            displayName: "Studio",
+            interfaceName: "en0"
+        )
+        let beforeMidnight = date("2024-03-13T22:59:50Z")
+        let afterMidnight = date("2024-03-13T23:00:10Z")
+        var engine = UsageAccountingEngine()
+        let store = try UsageStore(databaseURL: databaseURL)
+
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: beforeMidnight,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 1_000, sentBytes: 100)
+        ), calendar: lagosCalendar)
+        _ = try record(store: store, engine: &engine, sample: NetworkSample(
+            date: afterMidnight,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 1_250, sentBytes: 140)
+        ), calendar: lagosCalendar)
+
+        XCTAssertEqual(
+            try store.summary(in: UsageAggregator.range(for: .today, now: beforeMidnight, calendar: lagosCalendar)),
+            UsageSummary(downloadedBytes: 0, uploadedBytes: 0)
+        )
+        XCTAssertEqual(
+            try store.summary(in: UsageAggregator.range(for: .today, now: afterMidnight, calendar: lagosCalendar)),
+            UsageSummary(downloadedBytes: 250, uploadedBytes: 40)
+        )
+    }
+
     @discardableResult
     private func record(
         store: UsageStore,
         engine: inout UsageAccountingEngine,
-        sample: NetworkSample
+        sample: NetworkSample,
+        calendar: Calendar? = nil
     ) throws -> AccountingEvent {
         let event = engine.process(sample)
         try store.record(
             event: event,
             observedAt: sample.date,
-            bucketStart: UsageAggregator.bucketStart(for: sample.date, calendar: calendar)
+            bucketStart: UsageAggregator.bucketStart(for: sample.date, calendar: calendar ?? self.calendar)
         )
         return event
     }

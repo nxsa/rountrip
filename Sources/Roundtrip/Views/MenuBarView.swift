@@ -68,5 +68,8 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 300)
+        .onAppear {
+            state.refresh()
+        }
     }
 }

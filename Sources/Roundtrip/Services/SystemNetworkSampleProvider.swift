@@ -1,4 +1,5 @@
 import CoreWLAN
+@preconcurrency import CoreLocation
 import Foundation
 import Network
 import AppKit
@@ -12,6 +13,7 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
     private let monitorQueue = DispatchQueue(label: "com.roundtrip.network-monitor")
     private let counterReader = InterfaceCounterReader()
     private let samplingInterval: TimeInterval
+    private let locationPermission = LocationPermissionRequester()
     private var currentPath: NWPath?
     private var timer: Timer?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -23,6 +25,9 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
 
     func start() {
         RoundtripDiagnostics.monitoring.info("Starting network sampling")
+        locationPermission.start { [weak self] in
+            self?.emitSample()
+        }
         pathMonitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor [weak self] in
                 self?.currentPath = path
@@ -69,6 +74,7 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         workspaceObservers.forEach { workspaceCenter.removeObserver($0) }
         workspaceObservers.removeAll()
+        locationPermission.stop()
     }
 
     private func emitDisconnectedSample() {
@@ -92,28 +98,62 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
         }
 
         let displayName: String
+        let networkIdentifier: String
         let networkNameAvailable: Bool
         switch interface.type {
         case .wifi:
             let ssid = CWWiFiClient.shared().interface(withName: interface.name)?.ssid()
-            displayName = ssid ?? "Wi-Fi"
+            displayName = ssid ?? "Wi-Fi (SSID unavailable)"
+            networkIdentifier = ssid.map { "wifi:ssid:\($0)" } ?? "wifi:interface:\(interface.name)"
             networkNameAvailable = ssid != nil
         case .wiredEthernet:
             displayName = "Ethernet"
+            networkIdentifier = "ethernet:\(interface.name)"
             networkNameAvailable = true
         case .cellular:
             displayName = "Mobile Data"
+            networkIdentifier = "cellular:\(interface.name)"
             networkNameAvailable = true
         default:
             displayName = interface.name
+            networkIdentifier = "interface:\(interface.name)"
             networkNameAvailable = true
         }
 
         return RoundtripCore.NetworkConnection(
-            identifier: "\(interface.name):\(displayName)",
+            identifier: networkIdentifier,
             displayName: displayName,
             interfaceName: interface.name,
             networkNameAvailable: networkNameAvailable
         )
+    }
+}
+
+@MainActor
+private final class LocationPermissionRequester: NSObject, @preconcurrency CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private var onAuthorizationChange: (() -> Void)?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+    }
+
+    func start(onAuthorizationChange: @escaping () -> Void) {
+        self.onAuthorizationChange = onAuthorizationChange
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+        default:
+            onAuthorizationChange()
+        }
+    }
+
+    func stop() {
+        onAuthorizationChange = nil
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        onAuthorizationChange?()
     }
 }

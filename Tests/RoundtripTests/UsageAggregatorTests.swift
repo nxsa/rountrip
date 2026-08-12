@@ -31,6 +31,26 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertEqual(lastMonth.end, thisMonth.start)
     }
 
+    func testTodayUsesTheCalendarTimeZoneAtMidnight() {
+        var lagosCalendar = calendar
+        lagosCalendar.timeZone = TimeZone(identifier: "Africa/Lagos")!
+        let justBeforeMidnight = date("2024-03-13T22:59:59Z")
+        let justAfterMidnight = date("2024-03-13T23:00:01Z")
+
+        XCTAssertEqual(
+            UsageAggregator.range(for: .today, now: justBeforeMidnight, calendar: lagosCalendar).start,
+            date("2024-03-12T23:00:00Z")
+        )
+        XCTAssertEqual(
+            UsageAggregator.range(for: .today, now: justAfterMidnight, calendar: lagosCalendar).start,
+            date("2024-03-13T23:00:00Z")
+        )
+        XCTAssertNotEqual(
+            UsageAggregator.range(for: .today, now: justBeforeMidnight, calendar: lagosCalendar).start,
+            UsageAggregator.range(for: .today, now: date("2024-03-14T23:00:01Z"), calendar: lagosCalendar).start
+        )
+    }
+
     func testAllCalendarPeriodsHaveSelectableTitles() {
         XCTAssertEqual(
             UsagePeriod.allCases.map(\.title),

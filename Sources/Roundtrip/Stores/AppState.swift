@@ -9,8 +9,7 @@ final class AppState: ObservableObject {
     private var accountingEngine = UsageAccountingEngine()
     private let sampleProvider: NetworkSampleProviding
     private let store: UsageStore?
-    private let calendar = Calendar.current
-    private var todayStart = Calendar.current.startOfDay(for: Date())
+    private let calendar = Calendar.autoupdatingCurrent
     private var lastConnectionIdentifier: String?
     private var loggedNetworkNameWarning = false
 
@@ -49,6 +48,10 @@ final class AppState: ObservableObject {
         refreshSummaries(at: Date())
     }
 
+    func refresh() {
+        refreshSummaries(at: Date())
+    }
+
     func selectNetwork(_ connection: NetworkConnection) {
         RoundtripDiagnostics.ui.info("Opened network detail for interface \(connection.interfaceName, privacy: .public)")
         status.selectedNetwork = connection
@@ -64,11 +67,6 @@ final class AppState: ObservableObject {
     }
 
     private func consume(_ sample: NetworkSample) {
-        let sampleDay = Calendar.current.startOfDay(for: sample.date)
-        if sampleDay != todayStart {
-            todayStart = sampleDay
-        }
-
         let event = accountingEngine.process(sample)
         let connectionIdentifier = sample.connection?.identifier
         if connectionIdentifier != lastConnectionIdentifier {

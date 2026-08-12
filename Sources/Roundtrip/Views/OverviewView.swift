@@ -18,6 +18,9 @@ struct OverviewView: View {
             .padding(32)
         }
         .frame(minWidth: 640, minHeight: 420)
+        .onAppear {
+            state.refresh()
+        }
     }
 
     private var header: some View {

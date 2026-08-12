@@ -44,6 +44,10 @@ cat >"$INFO_PLIST" <<PLIST
   <string>$MIN_SYSTEM_VERSION</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSLocationUsageDescription</key>
+  <string>Roundtrip uses your Wi-Fi network name to keep usage totals separate for each network.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Roundtrip uses your Wi-Fi network name to keep usage totals separate for each network.</string>
 </dict>
 </plist>
 PLIST

@@ -29,6 +29,9 @@ struct NetworkDetailView: View {
             }
         }
         .frame(minWidth: 620, minHeight: 440)
+        .onAppear {
+            state.refresh()
+        }
     }
 
     private func header(_ connection: NetworkConnection) -> some View {

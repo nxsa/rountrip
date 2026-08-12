@@ -8,12 +8,14 @@ It has no account, cloud sync, or analytics service. Usage data is stored locall
 
 The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented.
 
-The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. The live app bundle builds and launches successfully. Direct UI action inspection remains open because this environment does not grant macOS accessibility or screen-capture access to the running app.
+The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. Day boundaries use the system’s autoupdating calendar, and the live network provider stores Wi-Fi usage under the SSID when macOS location permission is available. The live app bundle builds and launches successfully.
 
 ## Requirements
 
 - macOS 13 or later
 - Swift 6 toolchain
+
+On first launch, allow Roundtrip’s location permission prompt. macOS requires this permission for CoreWLAN to provide the connected Wi-Fi SSID. Without it, Roundtrip safely falls back to an interface-level identity such as “Wi-Fi (SSID unavailable)”.
 
 ## Build and test
 
@@ -47,6 +49,8 @@ The run script stages the SwiftPM executable as `dist/Roundtrip.app` before laun
 
 Network samples are converted into session events by `UsageAccountingEngine`, stored as minute buckets, and summarized through calendar-aware `UsageAggregator` ranges. This keeps aggregation boundaries aligned with the user’s local calendar rather than fixed elapsed durations.
 
+Wi-Fi network identifiers are stable SSID keys (`wifi:ssid:<name>`). Ethernet, cellular, VPN, and other interfaces use interface-scoped keys. Historical rows collected before SSID permission was available remain labeled generically because their original network name was not recorded.
+
 ## Verification log
 
 | Date | Check | Result |
@@ -62,6 +66,8 @@ Network samples are converted into session events by `UsageAccountingEngine`, st
 | 2026-08-11 | VPN device check | Not run: no active VPN route |
 | 2026-08-11 | Sleep/wake reliability check | Not run: requires a physical system sleep/wake transition |
 | 2026-08-11 | Long-transfer reliability check | Complete: 5 MB over 38 seconds; three minute buckets persisted |
+| 2026-08-12 | Local-midnight rollover regression tests | Complete: 16 tests passed, including Lagos timezone split |
+| 2026-08-12 | SSID-based Wi-Fi identity | Complete: live database recorded `Starfleet` as `wifi:ssid:Starfleet` |
 
 ## Project tracking
 

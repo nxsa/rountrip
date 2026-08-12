@@ -24,7 +24,9 @@
 - [x] Add network and session repositories
 - [x] Persist usage buckets and recover state after relaunch
 - [x] Implement today, yesterday, week, and month aggregation
+- [x] Use the autoupdating system calendar for local-day boundaries
 - [x] Implement per-network and all-network totals
+- [x] Attribute Wi-Fi usage to the SSID when permission is available
 - [x] Expose all calendar periods in overview and network detail selectors
 - [x] Implement download, upload, and total calculations
 - [x] Add persistence and aggregation tests
@@ -59,11 +61,14 @@
 ## Verification notes
 
 - Calendar boundary, chart grouping, persistence, accounting, and reliability tests pass.
+- The test suite now has 16 passing tests, including explicit local-midnight rollover coverage.
 - The app bundle builds and launches successfully with `./script/build_and_run.sh --verify`.
 - The overview and network-detail UI expose today, yesterday, this week, last week, this month, and last month.
 - The native `Roundtrip` command menu exposes overview, period, and network-detail actions with keyboard shortcuts.
 - Wi-Fi is active on `en0` in the current environment and the app restart smoke check passed.
 - The bounded long-transfer check passed: 5 MB over 38 seconds produced three persisted minute buckets on `en0`.
+- Live verification recorded the connected SSID as `Starfleet` with the stable key `wifi:ssid:Starfleet`.
+- The app bundle now declares the macOS location usage strings required for SSID access. Historical generic `Wi-Fi` rows cannot be renamed retroactively.
 - Ethernet is inactive, no VPN route is active, and sleep/wake requires a manual device transition.
 - Ethernet and VPN real-device checks remain pending until those paths are active.
 - Sleep/wake remains pending until a physical system sleep/wake transition can be performed safely.
