@@ -6,6 +6,7 @@ struct MenuBarView: View {
     @ObservedObject var state: AppState
     @Environment(\.openWindow) private var openWindow
     @State private var showingResetConfirmation = false
+    @State private var selectedChartPoint: UsageChartPoint?
 
     private let calendar = Calendar.autoupdatingCurrent
 
@@ -39,6 +40,7 @@ struct MenuBarView: View {
         }
         .onDisappear {
             showingResetConfirmation = false
+            selectedChartPoint = nil
         }
     }
 
@@ -136,33 +138,80 @@ struct MenuBarView: View {
 
     private var chart: some View {
         VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { geometry in
-                let points = state.status.todayChartPoints
-                let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-                let gap: CGFloat = 2
-                let barWidth = max(
-                    (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
-                    1
-                )
-                let currentHour = calendar.dateInterval(of: .hour, for: Date())?.start
+            ZStack(alignment: .top) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedChartPoint = nil
+                    }
 
-                HStack(alignment: .bottom, spacing: gap) {
-                    ForEach(points) { point in
-                        let height = CGFloat(point.summary.totalBytes) / CGFloat(maximum) * 68
-                        let isCurrent = currentHour.map { point.date >= $0 } ?? false
-                        Rectangle()
-                            .fill(isCurrent ? Color.accentColor : Color.accentColor.opacity(0.2))
-                            .frame(width: barWidth, height: max(height, point.summary.totalBytes == 0 ? 0 : 2))
-                            .clipShape(RoundedRectangle(cornerRadius: 2))
-                            .frame(height: 68, alignment: .bottom)
+                GeometryReader { geometry in
+                    let points = state.status.todayChartPoints
+                    let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
+                    let gap: CGFloat = 2
+                    let barWidth = max(
+                        (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
+                        1
+                    )
+                    let currentHour = calendar.dateInterval(of: .hour, for: Date())?.start
+
+                    HStack(alignment: .bottom, spacing: gap) {
+                        ForEach(points) { point in
+                            let height = CGFloat(point.summary.totalBytes) / CGFloat(maximum) * 68
+                            let isCurrent = currentHour.map { point.date >= $0 } ?? false
+                            let isSelected = selectedChartPoint?.id == point.id
+
+                            Rectangle()
+                                .fill(isCurrent ? Color.accentColor : Color.accentColor.opacity(0.2))
+                                .frame(width: barWidth, height: max(height, point.summary.totalBytes == 0 ? 0 : 2))
+                                .clipShape(RoundedRectangle(cornerRadius: 2))
+                                .overlay {
+                                    if isSelected {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .stroke(Color.primary.opacity(0.7), lineWidth: 1)
+                                    }
+                                }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                guard point.summary.totalBytes > 0 else {
+                                    selectedChartPoint = nil
+                                    return
+                                }
+                                selectedChartPoint = point
+                            }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(point.date.formatted(date: .omitted, time: .shortened))
                             .accessibilityValue(UsageByteFormatter.string(from: point.summary.totalBytes))
+                            .accessibilityHint("Shows the total usage for this hour")
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectedChartPoint = nil
+                }
+                .frame(height: 70)
+
+                if let selectedChartPoint {
+                    HStack(spacing: 6) {
+                        Text(selectedChartPoint.date.formatted(date: .omitted, time: .shortened))
+                        Text("·")
+                            .foregroundStyle(.secondary)
+                        Text(UsageByteFormatter.string(from: selectedChartPoint.summary.totalBytes))
+                            .fontWeight(.semibold)
+                    }
+                    .font(.system(size: 11))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.regularMaterial)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                    .zIndex(1)
+                    .allowsHitTesting(false)
+                }
             }
-            .frame(height: 70)
 
             HStack {
                 Text("12 AM")

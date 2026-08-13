@@ -42,6 +42,7 @@
 - [x] Add native commands, keyboard paths, and window behavior
 - [x] Support Light/Dark Mode and reduced motion
 - [x] Add useful empty, disconnected, and permission-degraded states
+- [x] Add click-to-inspect totals to non-empty hourly chart bars
 
 ## Reliability and delivery
 
