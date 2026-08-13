@@ -20,10 +20,18 @@ struct MenuBarView: View {
                 header
                     .frame(height: 48)
                     .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedChartPoint = nil
+                    }
                 Divider()
                 metrics
                     .frame(height: 48)
                     .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedChartPoint = nil
+                    }
                 Divider()
                 chart
                     .frame(height: 96)
@@ -32,9 +40,17 @@ struct MenuBarView: View {
                 footer
                     .frame(height: 48)
                     .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selectedChartPoint = nil
+                    }
             }
         }
         .frame(width: 320, height: 242)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectedChartPoint = nil
+        }
         .onAppear {
             state.refresh()
         }
@@ -172,13 +188,15 @@ struct MenuBarView: View {
                                     }
                                 }
                             .contentShape(Rectangle())
-                            .onTapGesture {
-                                guard point.summary.totalBytes > 0 else {
-                                    selectedChartPoint = nil
-                                    return
+                            .highPriorityGesture(
+                                TapGesture().onEnded {
+                                    guard point.summary.totalBytes > 0 else {
+                                        selectedChartPoint = nil
+                                        return
+                                    }
+                                    selectedChartPoint = point
                                 }
-                                selectedChartPoint = point
-                            }
+                            )
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(point.date.formatted(date: .omitted, time: .shortened))
                             .accessibilityValue(UsageByteFormatter.string(from: point.summary.totalBytes))
