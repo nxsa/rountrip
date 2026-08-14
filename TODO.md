@@ -40,8 +40,10 @@
 - [x] Build network detail views and historical chart
 - [x] Build Settings with launch-at-login and sampling preferences
 - [x] Add native commands, keyboard paths, and window behavior
+- [x] Run as a menu-bar-only app without a Dock icon
 - [x] Support Light/Dark Mode and reduced motion
 - [x] Add useful empty, disconnected, and permission-degraded states
+- [x] Add click-to-inspect totals to non-empty hourly chart bars
 
 ## Reliability and delivery
 

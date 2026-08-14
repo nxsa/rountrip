@@ -6,7 +6,7 @@ It has no account, cloud sync, or analytics service. Usage data is stored locall
 
 ## Current status
 
-The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented.
+The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented. Roundtrip runs as a menu-bar-only accessory app and does not appear in the Dock.
 
 The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. Day boundaries use the system’s autoupdating calendar, and the live network provider stores Wi-Fi usage under the SSID when macOS location permission is available. The live app bundle builds and launches successfully.
 
@@ -73,6 +73,8 @@ Wi-Fi network identifiers are stable SSID keys (`wifi:ssid:<name>`). Ethernet, c
 | 2026-08-12 | Reset Today and history preservation | Complete: 17 tests passed; current-day buckets clear while prior periods remain |
 | 2026-08-12 | Reset Today menu placement | Complete: action and confirmation live in the menu bar popover |
 | 2026-08-12 | Reset Today popover interaction | Complete: inline confirmation stays inside the transient menu surface |
+| 2026-08-13 | Hourly chart bar tooltip | Complete: non-empty bars show their hour and total; empty slots and any other popover area dismiss the tooltip |
+| 2026-08-14 | Dock visibility | Complete: generated app bundle sets `LSUIElement` so Roundtrip remains menu-bar-only |
 
 ## Project tracking
 

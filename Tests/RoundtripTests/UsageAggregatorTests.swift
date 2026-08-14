@@ -139,6 +139,41 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertEqual(points[1].summary, UsageSummary(downloadedBytes: 20, uploadedBytes: 2))
     }
 
+    func testHourlyChartPointsFillEveryHourWithZeroUsage() {
+        let interval = UsageAggregator.range(
+            for: .today,
+            now: date("2024-03-13T15:30:00Z"),
+            calendar: calendar
+        )
+        let buckets = [
+            UsageBucket(
+                networkIdentifier: "wifi-a",
+                startedAt: date("2024-03-13T10:02:00Z"),
+                downloadedBytes: 100,
+                uploadedBytes: 10
+            ),
+            UsageBucket(
+                networkIdentifier: "wifi-b",
+                startedAt: date("2024-03-13T11:01:00Z"),
+                downloadedBytes: 20,
+                uploadedBytes: 2
+            )
+        ]
+
+        let points = UsageAggregator.hourlyChartPoints(
+            from: buckets,
+            in: interval,
+            calendar: calendar
+        )
+
+        XCTAssertEqual(points.count, 24)
+        XCTAssertEqual(points.first?.date, date("2024-03-13T00:00:00Z"))
+        XCTAssertEqual(points[9].summary, UsageSummary())
+        XCTAssertEqual(points[10].summary, UsageSummary(downloadedBytes: 100, uploadedBytes: 10))
+        XCTAssertEqual(points[11].summary, UsageSummary(downloadedBytes: 20, uploadedBytes: 2))
+        XCTAssertEqual(points[23].summary, UsageSummary())
+    }
+
     private func date(_ value: String) -> Date {
         ISO8601DateFormatter().date(from: value)!
     }

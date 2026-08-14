@@ -59,12 +59,17 @@ final class AppState: ObservableObject {
             try store?.clearUsage(in: interval)
             status.didResetToday = true
             status.persistenceError = nil
-            status.today = UsageSummary()
-            status.networks = []
-            if status.selectedPeriod == .today {
-                status.selectedSummary = UsageSummary()
+            if store != nil {
+                refreshSummaries(at: Date())
+            } else {
+                status.today = UsageSummary()
+                status.todayChartPoints = []
+                status.networks = []
+                if status.selectedPeriod == .today {
+                    status.selectedSummary = UsageSummary()
+                }
+                refreshNetworkDetail(at: Date())
             }
-            refreshNetworkDetail(at: Date())
             RoundtripDiagnostics.persistence.info("Reset usage buckets for the current local calendar day")
         } catch {
             status.persistenceError = error.localizedDescription
@@ -149,6 +154,10 @@ final class AppState: ObservableObject {
         )
         do {
             status.today = try store.summary(in: todayInterval)
+            status.todayChartPoints = try store.hourlyChartPoints(
+                in: todayInterval,
+                calendar: calendar
+            )
             status.selectedSummary = try store.summary(in: selectedInterval)
             status.networks = try store.networkUsages(in: selectedInterval)
             refreshNetworkDetail(at: date)

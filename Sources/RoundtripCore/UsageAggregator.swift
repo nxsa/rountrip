@@ -131,6 +131,39 @@ public enum UsageAggregator {
             .map { UsageChartPoint(date: $0.key, summary: $0.value) }
     }
 
+    /// Returns one point for every calendar hour in `interval`, including hours
+    /// with no recorded usage. The interval is expected to be a single local
+    /// calendar day for the menu bar popover timeline.
+    public static func hourlyChartPoints(
+        from buckets: [UsageBucket],
+        in interval: DateInterval,
+        networkIdentifier: String? = nil,
+        calendar: Calendar = .current
+    ) -> [UsageChartPoint] {
+        let grouped = chartPoints(
+            from: buckets,
+            in: interval,
+            networkIdentifier: networkIdentifier,
+            granularity: .hourly,
+            calendar: calendar
+        )
+        let summaries = Dictionary(uniqueKeysWithValues: grouped.map { ($0.date, $0.summary) })
+
+        var points: [UsageChartPoint] = []
+        var cursor = interval.start
+        while cursor < interval.end {
+            points.append(UsageChartPoint(
+                date: cursor,
+                summary: summaries[cursor] ?? UsageSummary()
+            ))
+            guard let next = calendar.date(byAdding: .hour, value: 1, to: cursor), next > cursor else {
+                break
+            }
+            cursor = next
+        }
+        return points
+    }
+
     private static func dayRange(containing date: Date, calendar: Calendar) -> DateInterval {
         calendar.dateInterval(of: .day, for: date)
             ?? DateInterval(start: date, duration: 24 * 60 * 60)
