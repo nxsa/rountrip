@@ -8,6 +8,9 @@ import RoundtripCore
 @MainActor
 final class SystemNetworkSampleProvider: NetworkSampleProviding {
     var onSample: ((NetworkSample) -> Void)?
+    var locationPermissionDenied: Bool {
+        locationPermission.isDenied
+    }
 
     private let pathMonitor = NWPathMonitor()
     private let monitorQueue = DispatchQueue(label: "com.roundtrip.network-monitor")
@@ -83,7 +86,10 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
     }
 
     private func emitSample() {
-        guard let currentPath else { return }
+        guard let currentPath else {
+            onSample?(NetworkSample(date: Date(), connection: nil, counters: nil))
+            return
+        }
         let connection = makeConnection(from: currentPath)
         let counters = connection.flatMap { counterReader.read(interfaceName: $0.interfaceName) }
         onSample?(NetworkSample(date: Date(), connection: connection, counters: counters))
@@ -137,6 +143,10 @@ private final class LocationPermissionRequester: NSObject, @preconcurrency CLLoc
     override init() {
         super.init()
         manager.delegate = self
+    }
+
+    var isDenied: Bool {
+        manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted
     }
 
     func start(onAuthorizationChange: @escaping () -> Void) {

@@ -132,6 +132,42 @@ final class UsageStoreTests: XCTestCase {
         )
     }
 
+    func testHasUsageReportsWhetherAnyBucketsExist() throws {
+        let connection = NetworkConnection(
+            identifier: "wifi:ssid:Studio",
+            displayName: "Studio",
+            interfaceName: "en0"
+        )
+        let store = try UsageStore(databaseURL: databaseURL)
+        XCTAssertFalse(try store.hasUsage())
+
+        var engine = UsageAccountingEngine()
+        let first = date("2024-03-13T10:00:00Z")
+        let firstEvent = engine.process(NetworkSample(
+            date: first,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 100, sentBytes: 10)
+        ))
+        let second = date("2024-03-13T10:00:10Z")
+        let secondEvent = engine.process(NetworkSample(
+            date: second,
+            connection: connection,
+            counters: InterfaceCounters(receivedBytes: 150, sentBytes: 15)
+        ))
+        try store.record(
+            event: firstEvent,
+            observedAt: first,
+            bucketStart: UsageAggregator.bucketStart(for: first, calendar: calendar)
+        )
+        try store.record(
+            event: secondEvent,
+            observedAt: second,
+            bucketStart: UsageAggregator.bucketStart(for: second, calendar: calendar)
+        )
+
+        XCTAssertTrue(try store.hasUsage())
+    }
+
     func testUsageDoesNotCrossTheLocalMidnightBoundary() throws {
         var lagosCalendar = calendar
         lagosCalendar.timeZone = TimeZone(identifier: "Africa/Lagos")!

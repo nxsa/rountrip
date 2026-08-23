@@ -11,6 +11,49 @@ struct MenuBarView: View {
     private let calendar = Calendar.autoupdatingCurrent
 
     var body: some View {
+        content
+        .contentShape(Rectangle())
+        .onTapGesture {
+            selectedChartPoint = nil
+        }
+        .onAppear {
+            state.refresh()
+        }
+        .onDisappear {
+            showingResetConfirmation = false
+            selectedChartPoint = nil
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state.status.popoverState {
+        case .empty:
+            MenuBarPopoverStateView(kind: .empty, onAction: nil)
+        case .disconnected:
+            MenuBarPopoverStateView(kind: .disconnected, onAction: openWiFiSettings)
+        case .error:
+            if state.status.locationPermissionDenied {
+                MenuBarPopoverStateView(
+                    kind: .error,
+                    onAction: openLocationSettings,
+                    messageOverride: "Roundtrip needs Location Services permission to identify Wi-Fi networks.",
+                    actionTitleOverride: "Open Location Settings…"
+                )
+            } else {
+                MenuBarPopoverStateView(
+                    kind: .error,
+                    onAction: state.refresh,
+                    messageOverride: "Roundtrip couldn’t access its local usage data.",
+                    actionTitleOverride: "Retry"
+                )
+            }
+        case .normal:
+            normalContent
+        }
+    }
+
+    private var normalContent: some View {
         VStack(spacing: 0) {
             if showingResetConfirmation {
                 resetConfirmation
@@ -47,17 +90,20 @@ struct MenuBarView: View {
             }
         }
         .frame(width: 320, height: 242)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectedChartPoint = nil
+    }
+
+    private func openWiFiSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.network") else {
+            return
         }
-        .onAppear {
-            state.refresh()
+        NSWorkspace.shared.open(url)
+    }
+
+    private func openLocationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") else {
+            return
         }
-        .onDisappear {
-            showingResetConfirmation = false
-            selectedChartPoint = nil
-        }
+        NSWorkspace.shared.open(url)
     }
 
     private var header: some View {
