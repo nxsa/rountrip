@@ -19,6 +19,7 @@ final class AppState: ObservableObject {
     ) {
         self.sampleProvider = sampleProvider
         self.store = store ?? Self.makeDefaultStore()
+        status.locationPermissionDenied = sampleProvider.locationPermissionDenied
 
         if let store = self.store {
             do {
@@ -122,6 +123,7 @@ final class AppState: ObservableObject {
         status.currentSession = event.activeSession
         status.lastSampleDate = sample.date
         status.didResetBaseline = event.resetBaseline
+        status.locationPermissionDenied = sampleProvider.locationPermissionDenied
 
         if let store {
             do {
@@ -138,6 +140,9 @@ final class AppState: ObservableObject {
             }
         } else {
             status.today.add(event.delta)
+            if event.delta != .zero {
+                status.hasStoredUsage = true
+            }
             if status.selectedPeriod == .today {
                 status.selectedSummary = status.today
             }
@@ -154,6 +159,7 @@ final class AppState: ObservableObject {
         )
         do {
             status.today = try store.summary(in: todayInterval)
+            status.hasStoredUsage = try store.hasUsage()
             status.todayChartPoints = try store.hourlyChartPoints(
                 in: todayInterval,
                 calendar: calendar

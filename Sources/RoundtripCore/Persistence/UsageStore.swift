@@ -80,6 +80,14 @@ public final class UsageStore {
         return summary
     }
 
+    public func hasUsage() throws -> Bool {
+        var hasUsage = false
+        try database.query("SELECT EXISTS(SELECT 1 FROM usage_buckets LIMIT 1)") { row in
+            hasUsage = row.integer(at: 0) != 0
+        }
+        return hasUsage
+    }
+
     public func networkUsages(in interval: DateInterval) throws -> [NetworkUsage] {
         let sql = """
         SELECT n.id, n.display_name, n.interface_name,

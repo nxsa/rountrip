@@ -1,6 +1,13 @@
 import Foundation
 import RoundtripCore
 
+enum MenuBarPopoverState {
+    case normal
+    case empty
+    case disconnected
+    case error
+}
+
 struct NetworkStatus {
     var connection: NetworkConnection?
     var lastSampleDate: Date?
@@ -17,6 +24,21 @@ struct NetworkStatus {
     var didResetBaseline = false
     var didResetToday = false
     var persistenceError: String?
+    var locationPermissionDenied = false
+    var hasStoredUsage = false
+
+    var popoverState: MenuBarPopoverState {
+        if locationPermissionDenied || persistenceError != nil {
+            return .error
+        }
+        if !hasStoredUsage {
+            return .empty
+        }
+        if connection == nil {
+            return .disconnected
+        }
+        return .normal
+    }
 
     var networkNameWarning: String? {
         guard connection != nil, connection?.networkNameAvailable == false else { return nil }
