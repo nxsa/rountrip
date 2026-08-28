@@ -6,13 +6,13 @@ struct MenuBarExtraLabel: View {
     @ObservedObject var state: AppState
 
     var body: some View {
-        let uploadValue = UsageByteFormatter.string(from: state.status.today.uploadedBytes)
+        let totalValue = UsageByteFormatter.string(from: state.status.today.totalBytes)
 
         HStack(spacing: 6) {
             Image(systemName: Self.statusIconName)
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: 14, height: 14)
-            Text(uploadValue)
+            Text(totalValue)
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -20,7 +20,7 @@ struct MenuBarExtraLabel: View {
         }
         .padding(.horizontal, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Roundtrip, \(uploadValue) uploaded today")
+        .accessibilityLabel("Roundtrip, \(totalValue) total today")
     }
 
     private static let statusIconName: String = {
