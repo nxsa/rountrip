@@ -171,7 +171,38 @@ final class AppState: ObservableObject {
                 calendar: calendar
             )
             status.networks = try store.networkUsages(in: selectedInterval)
+            refreshNetworkList(at: date)
             refreshNetworkDetail(at: date)
+        } catch {
+            status.persistenceError = error.localizedDescription
+        }
+    }
+
+    private func refreshNetworkList(at date: Date) {
+        guard let store else { return }
+        let allTime = DateInterval(start: .distantPast, end: date)
+
+        do {
+            let usages = try store.networkUsages(in: allTime)
+            let sessions = try store.sessions()
+            var counts: [String: Int] = [:]
+            var lastSeen: [String: Date] = [:]
+
+            for session in sessions {
+                counts[session.connection.identifier, default: 0] += 1
+                let seenAt = session.endedAt ?? session.startedAt
+                if seenAt > (lastSeen[session.connection.identifier] ?? .distantPast) {
+                    lastSeen[session.connection.identifier] = seenAt
+                }
+            }
+
+            status.networkList = usages.map { usage in
+                NetworkListRow(
+                    usage: usage,
+                    sessionCount: counts[usage.connection.identifier] ?? 0,
+                    lastSeen: lastSeen[usage.connection.identifier]
+                )
+            }
         } catch {
             status.persistenceError = error.localizedDescription
         }

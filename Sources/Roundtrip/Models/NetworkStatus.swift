@@ -8,6 +8,16 @@ enum MenuBarPopoverState {
     case error
 }
 
+struct NetworkListRow: Identifiable {
+    let usage: NetworkUsage
+    let sessionCount: Int
+    let lastSeen: Date?
+
+    var id: String {
+        usage.id
+    }
+}
+
 struct NetworkStatus {
     var connection: NetworkConnection?
     var lastSampleDate: Date?
@@ -17,6 +27,7 @@ struct NetworkStatus {
     var selectedPeriod: UsagePeriod = .today
     var selectedSummary = UsageSummary()
     var networks: [NetworkUsage] = []
+    var networkList: [NetworkListRow] = []
     var selectedNetwork: NetworkConnection?
     var detailPeriod: UsagePeriod = .today
     var detailSummary = UsageSummary()

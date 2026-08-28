@@ -27,15 +27,15 @@ struct OverviewView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            toolbar
-            Rectangle()
-                .fill(RoundtripPalette.separator)
-                .frame(height: 1)
             switch section {
             case .overview:
+                toolbar
+                Rectangle()
+                    .fill(RoundtripPalette.separator)
+                    .frame(height: 1)
                 overviewBody
             case .networks:
-                networksBody
+                NetworksListView(state: state)
             }
         }
     }
@@ -43,7 +43,7 @@ struct OverviewView: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-            Text(section == .overview ? "Overview" : "Networks")
+                Text("Overview")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(RoundtripPalette.textPrimary)
                 Text(state.status.statusText)
@@ -52,9 +52,7 @@ struct OverviewView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if section == .overview {
-                rangeSelector
-            }
+            rangeSelector
         }
         .padding(.horizontal, 20)
         .frame(height: 64)
@@ -98,19 +96,6 @@ struct OverviewView: View {
                 metricsRow
                 usageChart
                 networkBreakdown
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var networksBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("By network")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(RoundtripPalette.textPrimary)
-                networkTable
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

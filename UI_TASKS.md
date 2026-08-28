@@ -11,8 +11,8 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
 
 - [x] **Overview Dashboard** — the primary dashboard with session stats, usage
       chart, and network breakdown. (done)
-- [ ] **Networks List** — table of saved networks with name, last seen,
-      sessions, down/up/total.
+- [x] **Networks List** — table of saved networks with name, last seen,
+      sessions, down/up/total. (done)
 - [ ] **Network Detail** — per-network page with metrics, week chart, and
       details grid.
 - [ ] **Network Detail - Today** — same detail view, today's range.
