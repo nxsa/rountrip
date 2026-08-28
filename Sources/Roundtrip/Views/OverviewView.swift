@@ -121,7 +121,8 @@ struct OverviewView: View {
         let interval = UsageAggregator.range(
             for: state.status.selectedPeriod,
             now: Date(),
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         let hours = max(1, Int(interval.duration / 3600))
         return state.status.selectedSummary.totalBytes / UInt64(hours)
@@ -231,7 +232,8 @@ struct OverviewView: View {
         let interval = UsageAggregator.range(
             for: state.status.selectedPeriod,
             now: Date(),
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         let component: Calendar.Component
         switch granularity {

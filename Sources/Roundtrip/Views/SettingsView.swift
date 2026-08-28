@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
     @ObservedObject var state: AppState
@@ -17,6 +18,7 @@ struct SettingsView: View {
     @State private var launchAtLogin = LaunchAtLoginManager.isEnabled
     @State private var launchAtLoginError: String?
     @State private var showingClearConfirmation = false
+    @State private var isDirty = false
 
     private let menuBarMetricOptions: [(key: String, label: String)] = [
         ("total", "Total usage"),
@@ -48,6 +50,21 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: showMenuBarUsage) { _ in markDirty() }
+        .onChange(of: menuBarMetric) { _ in markDirty() }
+        .onChange(of: appearance) { _ in markDirty() }
+        .onChange(of: resetCycle) { _ in markDirty() }
+        .onChange(of: ignoreLocalTraffic) { _ in markDirty() }
+        .onChange(of: pauseOnHotspot) { _ in markDirty() }
+        .onChange(of: dataLimitWarning) { newValue in
+            markDirty()
+            if newValue {
+                requestNotificationPermission()
+            }
+        }
+        .onChange(of: warnAt) { _ in markDirty() }
+        .onChange(of: defaultDataLimit) { _ in markDirty() }
+        .onChange(of: defaultDataLimitUnit) { _ in markDirty() }
         .confirmationDialog(
             "Clear all history?",
             isPresented: $showingClearConfirmation,
@@ -68,9 +85,40 @@ struct SettingsView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(RoundtripPalette.textPrimary)
             Spacer(minLength: 0)
+            if isDirty {
+                Button(action: saveSettings) {
+                    Text("Save")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 24)
+                        .background(RoundtripPalette.accent)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            }
         }
+        .animation(.easeOut(duration: 0.15), value: isDirty)
         .padding(.horizontal, 20)
         .frame(height: 47)
+    }
+
+    private func markDirty() {
+        withAnimation(.easeOut(duration: 0.15)) {
+            isDirty = true
+        }
+    }
+
+    private func saveSettings() {
+        UserDefaults.standard.synchronize()
+        withAnimation(.easeOut(duration: 0.15)) {
+            isDirty = false
+        }
+    }
+
+    private func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     private var generalSection: some View {
@@ -346,8 +394,10 @@ struct SettingsView: View {
                     try LaunchAtLoginManager.setEnabled(newValue)
                     launchAtLogin = newValue
                     launchAtLoginError = nil
+                    markDirty()
                 } catch {
                     launchAtLoginError = error.localizedDescription
+                    markDirty()
                 }
             }
         )

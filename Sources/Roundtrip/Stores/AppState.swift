@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import RoundtripCore
+import UserNotifications
 
 @MainActor
 final class AppState: ObservableObject {
@@ -82,6 +83,7 @@ final class AppState: ObservableObject {
         do {
             try store?.clearHistory()
             status.networkList = []
+            UserDefaults.standard.removeObject(forKey: "dataLimitNotifiedNetworks")
             refreshSummaries(at: Date())
             RoundtripDiagnostics.persistence.info("Cleared all usage history")
         } catch {
@@ -167,7 +169,8 @@ final class AppState: ObservableObject {
         let selectedInterval = UsageAggregator.range(
             for: status.selectedPeriod,
             now: date,
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         do {
             status.today = try store.summary(in: todayInterval)
@@ -215,9 +218,45 @@ final class AppState: ObservableObject {
                     lastSeen: lastSeen[usage.connection.identifier]
                 )
             }
+            checkDataLimits(usages)
         } catch {
             status.persistenceError = error.localizedDescription
         }
+    }
+
+    private func checkDataLimits(_ usages: [NetworkUsage]) {
+        guard AppPreferences.dataLimitWarning else { return }
+        let defaults = UserDefaults.standard
+        let notifiedKey = "dataLimitNotifiedNetworks"
+        var notified = Set(defaults.stringArray(forKey: notifiedKey) ?? [])
+        let thresholdFraction = Double(AppPreferences.warnAtPercent) / 100
+
+        for usage in usages where !notified.contains(usage.connection.identifier) {
+            guard let limit = AppPreferences.limitBytes(for: usage.connection.identifier),
+                  limit > 0,
+                  Double(usage.summary.totalBytes) >= Double(limit) * thresholdFraction else {
+                continue
+            }
+            notified.insert(usage.connection.identifier)
+            notifyLimitReached(network: usage.connection.displayName)
+            RoundtripDiagnostics.ui.info(
+                "Data limit threshold reached for \(usage.connection.displayName, privacy: .public)"
+            )
+        }
+        defaults.set(Array(notified), forKey: notifiedKey)
+    }
+
+    private func notifyLimitReached(network: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "Data limit reached"
+        content.body = "\(network) exceeded \(AppPreferences.warnAtPercent)% of its data limit."
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "data-limit.\(network)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
     }
 
     private func refreshNetworkDetail(at date: Date) {
@@ -230,7 +269,8 @@ final class AppState: ObservableObject {
         let interval = UsageAggregator.range(
             for: status.detailPeriod,
             now: date,
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         do {
             status.detailSummary = try store.summary(

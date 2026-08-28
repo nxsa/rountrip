@@ -51,6 +51,29 @@ final class UsageAggregatorTests: XCTestCase {
         )
     }
 
+    func testMonthRangesHonorStatsRolloverDay() throws {
+        let beforeAnchor = date("2024-03-10T15:00:00Z")
+        let afterAnchor = date("2024-03-20T15:00:00Z")
+
+        let beforeWindow = UsageAggregator.range(
+            for: .thisMonth,
+            now: beforeAnchor,
+            calendar: calendar,
+            statsRolloverDay: 15
+        )
+        let afterWindow = UsageAggregator.range(
+            for: .thisMonth,
+            now: afterAnchor,
+            calendar: calendar,
+            statsRolloverDay: 15
+        )
+
+        XCTAssertEqual(beforeWindow.start, date("2024-02-15T00:00:00Z"))
+        XCTAssertEqual(beforeWindow.end, date("2024-03-15T00:00:00Z"))
+        XCTAssertEqual(afterWindow.start, date("2024-03-15T00:00:00Z"))
+        XCTAssertEqual(afterWindow.end, date("2024-04-15T00:00:00Z"))
+    }
+
     func testAllCalendarPeriodsHaveSelectableTitles() {
         XCTAssertEqual(
             UsagePeriod.allCases.map(\.title),

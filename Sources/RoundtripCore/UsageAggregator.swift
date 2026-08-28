@@ -39,8 +39,10 @@ public enum UsageAggregator {
     public static func range(
         for period: UsagePeriod,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        statsRolloverDay: Int = 1
     ) -> DateInterval {
+        let rolloverDay = max(statsRolloverDay, 1)
         switch period {
         case .today:
             return dayRange(containing: now, calendar: calendar)
@@ -56,13 +58,51 @@ public enum UsageAggregator {
             let start = calendar.date(byAdding: .weekOfYear, value: -1, to: thisWeek.start)!
             return DateInterval(start: start, end: thisWeek.start)
         case .thisMonth:
-            return calendar.dateInterval(of: .month, for: now) ?? dayRange(containing: now, calendar: calendar)
-        case .lastMonth:
-            let thisMonth = calendar.dateInterval(of: .month, for: now)
+            return monthCycleRange(containing: now, rolloverDay: rolloverDay, calendar: calendar)
+                ?? calendar.dateInterval(of: .month, for: now)
                 ?? dayRange(containing: now, calendar: calendar)
-            let start = calendar.date(byAdding: .month, value: -1, to: thisMonth.start)!
+        case .lastMonth:
+            let thisMonth = monthCycleRange(containing: now, rolloverDay: rolloverDay, calendar: calendar)
+                ?? calendar.dateInterval(of: .month, for: now)
+                ?? dayRange(containing: now, calendar: calendar)
+            let shifted = calendar.date(byAdding: .month, value: -1, to: thisMonth.start) ?? thisMonth.start
+            let start = cycleDay(rolloverDay, in: shifted, calendar: calendar) ?? shifted
             return DateInterval(start: start, end: thisMonth.start)
         }
+    }
+
+    private static func monthCycleRange(
+        containing date: Date,
+        rolloverDay: Int,
+        calendar: Calendar
+    ) -> DateInterval? {
+        guard rolloverDay > 1,
+              let thisAnchor = cycleDay(rolloverDay, in: date, calendar: calendar) else {
+            return nil
+        }
+
+        let start: Date
+        if date >= thisAnchor {
+            start = thisAnchor
+        } else {
+            guard let previousMonth = calendar.date(byAdding: .month, value: -1, to: date) else {
+                return nil
+            }
+            start = cycleDay(rolloverDay, in: previousMonth, calendar: calendar) ?? thisAnchor
+        }
+        guard let nextAnchorBase = calendar.date(byAdding: .month, value: 1, to: start) else {
+            return nil
+        }
+        let end = cycleDay(rolloverDay, in: nextAnchorBase, calendar: calendar) ?? nextAnchorBase
+        guard end > start else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    private static func cycleDay(_ day: Int, in date: Date, calendar: Calendar) -> Date? {
+        var components = calendar.dateComponents([.year, .month], from: date)
+        let lastDay = calendar.range(of: .day, in: .month, for: date)?.count ?? 28
+        components.day = min(max(day, 1), lastDay)
+        return calendar.date(from: components)
     }
 
     public static func bucketStart(for date: Date, calendar: Calendar = .current) -> Date {

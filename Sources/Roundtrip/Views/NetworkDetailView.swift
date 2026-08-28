@@ -224,7 +224,8 @@ struct NetworkDetailView: View {
         let interval = UsageAggregator.range(
             for: state.status.detailPeriod,
             now: Date(),
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         let component: Calendar.Component
         switch granularity {
