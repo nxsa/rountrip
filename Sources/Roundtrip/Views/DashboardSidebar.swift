@@ -1,0 +1,99 @@
+import AppKit
+import SwiftUI
+
+enum DashboardSection: String, CaseIterable, Hashable {
+    case overview
+    case networks
+}
+
+struct DashboardSidebar: View {
+    @Binding var section: DashboardSection
+    var onSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            sidebarItem(.overview, icon: "gauge", title: "Overview")
+            sidebarItem(.networks, icon: "wifi", title: "Networks")
+            settingsItem
+            Spacer(minLength: 0)
+            appBadge
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 12)
+        .padding(.bottom, 14)
+        .frame(width: 190)
+        .frame(maxHeight: .infinity)
+        .background(Color(nsColor: .underPageBackgroundColor))
+    }
+
+    private func sidebarItem(_ target: DashboardSection, icon: String, title: String) -> some View {
+        let isSelected = section == target
+        return Button {
+            section = target
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 15)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                Text(title)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(isSelected ? Color(nsColor: .controlBackgroundColor) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var settingsItem: some View {
+        Button(action: onSettings) {
+            HStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 15)
+                    .foregroundStyle(.secondary)
+                Text("Settings")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var appBadge: some View {
+        HStack(spacing: 6) {
+            Image(systemName: Self.logoIcon)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 13)
+            Text(Self.appName)
+                .font(.system(size: 11))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.tertiary)
+        .padding(.leading, 10)
+    }
+
+    private static var appName: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return version.map { "Roundtrip \($0)" } ?? "Roundtrip"
+    }
+
+    private static let logoIcon: String = {
+        let candidates = ["arrow.2.circlepath", "arrow.triangle.2.circlepath", "arrow.left.arrow.right"]
+        for name in candidates where NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
+            return name
+        }
+        return "arrow.left.arrow.right"
+    }()
+}

@@ -9,8 +9,8 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
 
 ### Main windows
 
-- [ ] **Overview Dashboard** — the primary dashboard with session stats, usage
-      chart, and network breakdown.
+- [x] **Overview Dashboard** — the primary dashboard with session stats, usage
+      chart, and network breakdown. (done)
 - [ ] **Networks List** — table of saved networks with name, last seen,
       sessions, down/up/total.
 - [ ] **Network Detail** — per-network page with metrics, week chart, and
@@ -29,7 +29,7 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
 ### Menu bar
 
 - [x] **Menu Bar Popover** — the app's dropdown/popover panel. (done)
-- [ ] **Menu Bar Extra (Light)** — the menu bar extra widget.
+- [x] **Menu Bar Extra (Light)** — the menu bar extra widget. (done)
 
 ## Notes
 
