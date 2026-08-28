@@ -287,7 +287,8 @@ struct OverviewView: View {
     private var chartAxisLabels: [String] {
         let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
         let dates = chartLabelDates
-        let isDense = dates.count > 7
+        let dataPoints = state.status.selectedChartPoints
+        let isDense = (dataPoints.isEmpty ? chartSlotDates.count : dataPoints.count) > 7
 
         switch granularity {
         case .hourly:
