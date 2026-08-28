@@ -6,6 +6,7 @@ struct OverviewView: View {
     @ObservedObject var state: AppState
     @Environment(\.openWindow) private var openWindow
     @State private var section: DashboardSection = .overview
+    @State private var selectedChartPoint: UsageChartPoint?
 
     private let calendar = Calendar.autoupdatingCurrent
 
@@ -74,6 +75,7 @@ struct OverviewView: View {
     private func selectorSegment(_ label: String, period: UsagePeriod) -> some View {
         let isSelected = state.status.selectedPeriod == period
         return Button {
+            selectedChartPoint = nil
             withAnimation(.easeOut(duration: 0.15)) {
                 state.selectPeriod(period)
             }
@@ -222,48 +224,137 @@ struct OverviewView: View {
     }
 
     private var chartBars: some View {
-        GeometryReader { geometry in
-            let points = state.status.selectedChartPoints
-            let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-            let gap: CGFloat = 3
-            let columnWidth = max(
-                (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
-                1
-            )
-
-            HStack(alignment: .bottom, spacing: gap) {
-                ForEach(points) { point in
-                    let downloadHeight = CGFloat(point.summary.downloadedBytes) / CGFloat(maximum) * 132
-                    let uploadHeight = CGFloat(point.summary.uploadedBytes) / CGFloat(maximum) * 132
-
-                    VStack(spacing: 1) {
-                        if downloadHeight > 0 {
-                            Rectangle()
-                                .fill(RoundtripPalette.chartBar)
-                                .frame(height: max(downloadHeight, 2))
-                                .clipShape(UnevenRoundedRectangle(
-                                    topLeadingRadius: 2,
-                                    bottomLeadingRadius: 0,
-                                    bottomTrailingRadius: 0,
-                                    topTrailingRadius: 2
-                                ))
-                        }
-                        if uploadHeight > 0 {
-                            Rectangle()
-                                .fill(RoundtripPalette.green)
-                                .frame(height: max(uploadHeight, 2))
-                                .clipShape(UnevenRoundedRectangle(
-                                    topLeadingRadius: 0,
-                                    bottomLeadingRadius: 2,
-                                    bottomTrailingRadius: 2,
-                                    topTrailingRadius: 0
-                                ))
-                        }
-                    }
-                    .frame(width: columnWidth)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+        ZStack(alignment: .top) {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectedChartPoint = nil
                 }
+
+            GeometryReader { geometry in
+                let points = state.status.selectedChartPoints
+                let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
+                let gap: CGFloat = 3
+                let columnWidth = max(
+                    (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
+                    1
+                )
+
+                HStack(alignment: .bottom, spacing: gap) {
+                    ForEach(points) { point in
+                        let downloadHeight = CGFloat(point.summary.downloadedBytes) / CGFloat(maximum) * 132
+                        let uploadHeight = CGFloat(point.summary.uploadedBytes) / CGFloat(maximum) * 132
+                        let isSelected = selectedChartPoint?.id == point.id
+
+                        VStack(spacing: 1) {
+                            if downloadHeight > 0 {
+                                Rectangle()
+                                    .fill(RoundtripPalette.chartBar)
+                                    .frame(height: max(downloadHeight, 2))
+                                    .clipShape(UnevenRoundedRectangle(
+                                        topLeadingRadius: 2,
+                                        bottomLeadingRadius: 0,
+                                        bottomTrailingRadius: 0,
+                                        topTrailingRadius: 2
+                                    ))
+                            }
+                            if uploadHeight > 0 {
+                                Rectangle()
+                                    .fill(RoundtripPalette.green)
+                                    .frame(height: max(uploadHeight, 2))
+                                    .clipShape(UnevenRoundedRectangle(
+                                        topLeadingRadius: 0,
+                                        bottomLeadingRadius: 2,
+                                        bottomTrailingRadius: 2,
+                                        topTrailingRadius: 0
+                                    ))
+                            }
+                        }
+                        .frame(width: columnWidth)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .overlay {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .stroke(RoundtripPalette.textPrimary.opacity(0.8), lineWidth: 1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(
+                            TapGesture().onEnded {
+                                guard point.summary.totalBytes > 0 else {
+                                    selectedChartPoint = nil
+                                    return
+                                }
+                                selectedChartPoint = point
+                            }
+                        )
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(chartDateLabel(for: point.date))
+                        .accessibilityValue(
+                            "Total \(UsageByteFormatter.string(from: point.summary.totalBytes)), "
+                                + "down \(UsageByteFormatter.string(from: point.summary.downloadedBytes)), "
+                                + "up \(UsageByteFormatter.string(from: point.summary.uploadedBytes))"
+                        )
+                        .accessibilityHint("Shows the total, download, and upload for this point")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selectedChartPoint = nil
+            }
+
+            if let point = selectedChartPoint {
+                selectionCapsule(point)
+                    .zIndex(1)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func selectionCapsule(_ point: UsageChartPoint) -> some View {
+        HStack(spacing: 8) {
+            Text(chartDateLabel(for: point.date))
+                .fontWeight(.medium)
+                .foregroundStyle(RoundtripPalette.textPrimary)
+            Text("·")
+                .foregroundStyle(RoundtripPalette.textSecondary)
+            selectionValue("Total", value: point.summary.totalBytes, color: RoundtripPalette.textPrimary)
+            selectionValue("Down", value: point.summary.downloadedBytes, color: RoundtripPalette.accent)
+            selectionValue("Up", value: point.summary.uploadedBytes, color: RoundtripPalette.green)
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.regularMaterial)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(RoundtripPalette.textPrimary.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+    }
+
+    private func selectionValue(_ label: String, value: UInt64, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .foregroundStyle(RoundtripPalette.textSecondary)
+            Text(UsageByteFormatter.string(from: value))
+                .fontWeight(.semibold)
+                .foregroundStyle(color)
+                .monospacedDigit()
+        }
+    }
+
+    private func chartDateLabel(for date: Date) -> String {
+        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
+        switch granularity {
+        case .hourly:
+            return Self.hourFormatter.string(from: date)
+        case .daily:
+            return chartIsDense
+                ? Self.monthDayFormatter.string(from: date)
+                : Self.dayFormatter.string(from: date)
+        case .weekly:
+            return Self.monthDayFormatter.string(from: date)
         }
     }
 
@@ -287,8 +378,6 @@ struct OverviewView: View {
     private var chartAxisLabels: [String] {
         let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
         let dates = chartLabelDates
-        let dataPoints = state.status.selectedChartPoints
-        let isDense = (dataPoints.isEmpty ? chartSlotDates.count : dataPoints.count) > 7
 
         switch granularity {
         case .hourly:
@@ -297,11 +386,16 @@ struct OverviewView: View {
             }
         case .daily:
             return dates.map {
-                isDense ? Self.monthDayFormatter.string(from: $0) : Self.dayFormatter.string(from: $0)
+                chartIsDense ? Self.monthDayFormatter.string(from: $0) : Self.dayFormatter.string(from: $0)
             }
         case .weekly:
             return dates.map { Self.monthDayFormatter.string(from: $0) }
         }
+    }
+
+    private var chartIsDense: Bool {
+        let dataPoints = state.status.selectedChartPoints
+        return (dataPoints.isEmpty ? chartSlotDates.count : dataPoints.count) > 7
     }
 
     private var chartLabelDates: [Date] {
