@@ -2,6 +2,25 @@ import Darwin
 import RoundtripCore
 
 struct InterfaceCounterReader {
+    func isLinkUp(interfaceName: String) -> Bool {
+        var addresses: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addresses) == 0, let addresses else { return false }
+        defer { freeifaddrs(addresses) }
+
+        var cursor: UnsafeMutablePointer<ifaddrs>? = addresses
+        while let entry = cursor {
+            let interface = entry.pointee
+            if let namePointer = interface.ifa_name,
+               String(cString: namePointer) == interfaceName,
+               interface.ifa_flags & UInt32(IFF_UP) != 0,
+               interface.ifa_flags & UInt32(IFF_RUNNING) != 0 {
+                return true
+            }
+            cursor = interface.ifa_next
+        }
+        return false
+    }
+
     func read(interfaceName: String) -> InterfaceCounters? {
         var addresses: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&addresses) == 0, let addresses else { return nil }

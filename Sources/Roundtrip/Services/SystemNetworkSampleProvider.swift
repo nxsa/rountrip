@@ -96,12 +96,29 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
     }
 
     private func makeConnection(from path: NWPath) -> RoundtripCore.NetworkConnection? {
-        guard path.status == .satisfied,
-              let interface = path.availableInterfaces.first(where: {
-                  $0.type != NWInterface.InterfaceType.loopback
-              }) else {
+        guard path.status == .satisfied else {
             return nil
         }
+
+        // Prefer the physical interface carrying traffic (Wi-Fi, Ethernet, or
+        // cellular). VPN and other tunnel interfaces live on top of one of
+        // these, so the real network name stays available while a VPN is up.
+        // When a tunnel owns the default route, NWPath stops reporting the
+        // underlying physical interface as "used", so fall back to whichever
+        // physical interface is present and link-up.
+        let physicalTypes: [NWInterface.InterfaceType] = [.wifi, .wiredEthernet, .cellular]
+        let usedType = physicalTypes.first { path.usesInterfaceType($0) }
+        let presentType = usedType ?? physicalTypes.first { type in
+            path.availableInterfaces.contains {
+                $0.type == type && counterReader.isLinkUp(interfaceName: $0.name)
+            }
+        }
+        let interface = presentType.flatMap { type in
+            path.availableInterfaces.first {
+                $0.type == type && counterReader.isLinkUp(interfaceName: $0.name)
+            }
+        } ?? path.availableInterfaces.first { $0.type != .loopback }
+        guard let interface else { return nil }
 
         let displayName: String
         let networkIdentifier: String
