@@ -285,48 +285,60 @@ struct OverviewView: View {
     }
 
     private var chartAxisLabels: [String] {
+        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
+        let dates = chartLabelDates
+        let isDense = dates.count > 7
+
+        switch granularity {
+        case .hourly:
+            return dates.enumerated().map { index, date in
+                index == dates.count - 1 ? "Now" : Self.hourFormatter.string(from: date)
+            }
+        case .daily:
+            return dates.map {
+                isDense ? Self.monthDayFormatter.string(from: $0) : Self.dayFormatter.string(from: $0)
+            }
+        case .weekly:
+            return dates.map { Self.monthDayFormatter.string(from: $0) }
+        }
+    }
+
+    private var chartLabelDates: [Date] {
         let points = state.status.selectedChartPoints
+        let dates = points.isEmpty ? chartSlotDates : points.map(\.date)
+        return Self.downsample(dates)
+    }
+
+    private var chartSlotDates: [Date] {
         let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
         let interval = UsageAggregator.range(
             for: state.status.selectedPeriod,
             now: Date(),
             calendar: calendar
         )
-
+        let component: Calendar.Component
         switch granularity {
-        case .hourly:
-            if points.isEmpty {
-                return [0, 4, 8, 12, 16, 20, 23].map { hour in
-                    let date = calendar.date(byAdding: .hour, value: hour, to: interval.start) ?? interval.start
-                    return hour == 23 ? "Now" : Self.hourFormatter.string(from: date)
-                }
+        case .hourly: component = .hour
+        case .daily: component = .day
+        case .weekly: component = .weekOfYear
+        }
+
+        var dates: [Date] = []
+        var cursor = interval.start
+        while cursor < interval.end {
+            dates.append(cursor)
+            guard let next = calendar.date(byAdding: component, value: 1, to: cursor), next > cursor else {
+                break
             }
-            let selected = [0, 4, 8, 12, 16, 20].compactMap { index in
-                points.indices.contains(index) ? points[index].date : nil
-            } + (points.last.map { [$0.date] } ?? [])
-            return selected.enumerated().map { index, date in
-                index == selected.count - 1 ? "Now" : Self.hourFormatter.string(from: date)
-            }
-        case .daily:
-            if points.isEmpty {
-                return (0..<7).map { index in
-                    let date = calendar.date(byAdding: .day, value: index, to: interval.start) ?? interval.start
-                    return Self.dayFormatter.string(from: date)
-                }
-            }
-            return points.map { Self.dayFormatter.string(from: $0.date) }
-        case .weekly:
-            if points.isEmpty {
-                return (0..<5).map { index in
-                    let date = calendar.date(
-                        byAdding: .weekOfYear,
-                        value: index,
-                        to: interval.start
-                    ) ?? interval.start
-                    return Self.monthDayFormatter.string(from: date)
-                }
-            }
-            return points.map { Self.monthDayFormatter.string(from: $0.date) }
+            cursor = next
+        }
+        return dates
+    }
+
+    private static func downsample(_ dates: [Date]) -> [Date] {
+        guard dates.count > 7 else { return dates }
+        return (0..<7).map { index in
+            dates[min(dates.count - 1, Int((Double(index) * Double(dates.count - 1)) / 6.0))]
         }
     }
 
