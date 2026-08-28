@@ -11,7 +11,11 @@ struct OverviewView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            DashboardSidebar(section: $navigation.route, onSettings: openSettingsWindow)
+            DashboardSidebar(
+                selected: navigation.sidebarSelection,
+                onSelect: navigation.show,
+                onSettings: openSettingsWindow
+            )
             Rectangle()
                 .fill(RoundtripPalette.separator)
                 .frame(width: 1)

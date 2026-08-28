@@ -27,7 +27,7 @@ struct NetworkDetailView: View {
                 .padding()
             }
         }
-        .frame(minWidth: 820, minHeight: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             state.refresh()
             reloadWiFiInfo()

@@ -8,7 +8,8 @@ enum DashboardSection: String, CaseIterable, Hashable {
 }
 
 struct DashboardSidebar: View {
-    @Binding var section: DashboardSection
+    let selected: DashboardSection
+    let onSelect: (DashboardSection) -> Void
     var onSettings: () -> Void
 
     var body: some View {
@@ -28,9 +29,9 @@ struct DashboardSidebar: View {
     }
 
     private func sidebarItem(_ target: DashboardSection, icon: String, title: String) -> some View {
-        let isSelected = section == target
+        let isSelected = selected == target
         return Button {
-            section = target
+            onSelect(target)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: icon)
