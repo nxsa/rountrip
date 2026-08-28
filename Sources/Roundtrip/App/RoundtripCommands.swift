@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 struct RoundtripCommands: Commands {
     @ObservedObject var state: AppState
-    @Environment(\.openWindow) private var openWindow
+    @ObservedObject var navigation: MainNavigation
 
     var body: some Commands {
         CommandMenu("Roundtrip") {
@@ -62,7 +62,7 @@ struct RoundtripCommands: Commands {
 
     private func showOverview() {
         RoundtripDiagnostics.ui.info("Opened overview from native command")
-        openWindow(id: "main")
+        navigation.show(.overview)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -73,7 +73,7 @@ struct RoundtripCommands: Commands {
         }
 
         RoundtripDiagnostics.ui.info("Opened network detail from native command")
-        openWindow(id: "network-detail")
+        navigation.openDetail(from: .overview)
         NSApp.activate(ignoringOtherApps: true)
     }
 }

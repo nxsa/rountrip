@@ -4,15 +4,18 @@ import SwiftUI
 
 struct OverviewView: View {
     @ObservedObject var state: AppState
-    @Environment(\.openWindow) private var openWindow
-    @State private var section: DashboardSection = .overview
+    @ObservedObject var navigation: MainNavigation
     @State private var selectedChartPoint: UsageChartPoint?
 
     private let calendar = Calendar.autoupdatingCurrent
 
     var body: some View {
         HStack(spacing: 0) {
-            DashboardSidebar(section: $section, onSettings: openSettingsWindow)
+            DashboardSidebar(
+                selected: navigation.sidebarSelection,
+                onSelect: navigation.show,
+                onSettings: openSettingsWindow
+            )
             Rectangle()
                 .fill(RoundtripPalette.separator)
                 .frame(width: 1)
@@ -27,7 +30,7 @@ struct OverviewView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            switch section {
+            switch navigation.route {
             case .overview:
                 toolbar
                 Rectangle()
@@ -35,7 +38,13 @@ struct OverviewView: View {
                     .frame(height: 1)
                 overviewBody
             case .networks:
-                NetworksListView(state: state)
+                NetworksListView(state: state) { _ in
+                    navigation.openDetail(from: .networks)
+                }
+            case .detail:
+                NetworkDetailView(state: state) {
+                    navigation.back()
+                }
             }
         }
     }
@@ -52,42 +61,15 @@ struct OverviewView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            rangeSelector
+            RangeSelector(selected: state.status.selectedPeriod) { period in
+                selectedChartPoint = nil
+                withAnimation(.easeOut(duration: 0.15)) {
+                    state.selectPeriod(period)
+                }
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 64)
-    }
-
-    private var rangeSelector: some View {
-        HStack(spacing: 2) {
-            selectorSegment("Today", period: .today)
-            selectorSegment("Week", period: .thisWeek)
-            selectorSegment("Month", period: .thisMonth)
-        }
-        .padding(2)
-        .frame(width: 197)
-        .background(RoundtripPalette.control)
-        .clipShape(Capsule())
-    }
-
-    private func selectorSegment(_ label: String, period: UsagePeriod) -> some View {
-        let isSelected = state.status.selectedPeriod == period
-        return Button {
-            selectedChartPoint = nil
-            withAnimation(.easeOut(duration: 0.15)) {
-                state.selectPeriod(period)
-            }
-        } label: {
-            Text(label)
-                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                .foregroundStyle(isSelected ? RoundtripPalette.textPrimary : RoundtripPalette.textSecondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 23)
-                .background(isSelected ? RoundtripPalette.selected : Color.clear)
-                .clipShape(Capsule())
-                .shadow(color: isSelected ? Color.black.opacity(0.18) : .clear, radius: 1.5, y: 0.75)
-        }
-        .buttonStyle(.plain)
     }
 
     private var overviewBody: some View {
@@ -104,69 +86,35 @@ struct OverviewView: View {
 
     private var metricsRow: some View {
         HStack(spacing: 0) {
-            metricCell(
+            DashboardMetric(
                 title: "Total usage",
                 icon: "gauge",
                 value: state.status.selectedSummary.totalBytes,
                 iconColor: RoundtripPalette.textSecondary,
                 emphasized: true
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Download",
                 icon: "arrow.down",
                 value: state.status.selectedSummary.downloadedBytes,
                 iconColor: RoundtripPalette.accent
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Upload",
                 icon: "arrow.up",
                 value: state.status.selectedSummary.uploadedBytes,
                 iconColor: RoundtripPalette.green
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Avg / hour",
                 icon: "activity",
                 value: averagePerHour,
                 iconColor: RoundtripPalette.textSecondary
             )
         }
-    }
-
-    private func metricCell(
-        title: String,
-        icon: String,
-        value: UInt64,
-        iconColor: Color,
-        emphasized: Bool = false
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(iconColor)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(RoundtripPalette.textSecondary)
-            Text(UsageByteFormatter.string(from: value))
-                .font(.system(size: emphasized ? 21 : 15, weight: emphasized ? .semibold : .medium))
-                .foregroundStyle(RoundtripPalette.textPrimary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 50)
-    }
-
-    private var metricDivider: some View {
-        Rectangle()
-            .fill(RoundtripPalette.separator)
-            .frame(width: 1, height: 36)
     }
 
     private var averagePerHour: UInt64 {
@@ -209,124 +157,13 @@ struct OverviewView: View {
     }
 
     private var chartBars: some View {
-        ZStack(alignment: .top) {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectedChartPoint = nil
-                }
-
-            GeometryReader { geometry in
-                let points = state.status.selectedChartPoints
-                let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-                let gap: CGFloat = 3
-                let columnWidth = max(
-                    (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
-                    1
-                )
-
-                HStack(alignment: .bottom, spacing: gap) {
-                    ForEach(points) { point in
-                        let downloadHeight = CGFloat(point.summary.downloadedBytes) / CGFloat(maximum) * 132
-                        let uploadHeight = CGFloat(point.summary.uploadedBytes) / CGFloat(maximum) * 132
-                        let isSelected = selectedChartPoint?.id == point.id
-
-                        VStack(spacing: 1) {
-                            if downloadHeight > 0 {
-                                Rectangle()
-                                    .fill(RoundtripPalette.chartBar)
-                                    .frame(height: max(downloadHeight, 2))
-                                    .clipShape(UnevenRoundedRectangle(
-                                        topLeadingRadius: 2,
-                                        bottomLeadingRadius: 0,
-                                        bottomTrailingRadius: 0,
-                                        topTrailingRadius: 2
-                                    ))
-                            }
-                            if uploadHeight > 0 {
-                                Rectangle()
-                                    .fill(RoundtripPalette.green)
-                                    .frame(height: max(uploadHeight, 2))
-                                    .clipShape(UnevenRoundedRectangle(
-                                        topLeadingRadius: 0,
-                                        bottomLeadingRadius: 2,
-                                        bottomTrailingRadius: 2,
-                                        topTrailingRadius: 0
-                                    ))
-                            }
-                        }
-                        .frame(width: columnWidth)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .overlay {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .stroke(RoundtripPalette.textPrimary.opacity(0.8), lineWidth: 1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .highPriorityGesture(
-                            TapGesture().onEnded {
-                                guard point.summary.totalBytes > 0 else {
-                                    selectedChartPoint = nil
-                                    return
-                                }
-                                selectedChartPoint = point
-                            }
-                        )
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(chartDateLabel(for: point.date))
-                        .accessibilityValue(
-                            "Total \(UsageByteFormatter.string(from: point.summary.totalBytes)), "
-                                + "down \(UsageByteFormatter.string(from: point.summary.downloadedBytes)), "
-                                + "up \(UsageByteFormatter.string(from: point.summary.uploadedBytes))"
-                        )
-                        .accessibilityHint("Shows the total, download, and upload for this point")
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                selectedChartPoint = nil
-            }
-
-            if let point = selectedChartPoint {
-                selectionCapsule(point)
-                    .zIndex(1)
-                    .allowsHitTesting(false)
-            }
-        }
-    }
-
-    private func selectionCapsule(_ point: UsageChartPoint) -> some View {
-        HStack(spacing: 8) {
-            Text(chartDateLabel(for: point.date))
-                .fontWeight(.medium)
-                .foregroundStyle(RoundtripPalette.textPrimary)
-            Text("·")
-                .foregroundStyle(RoundtripPalette.textSecondary)
-            selectionValue("Total", value: point.summary.totalBytes, color: RoundtripPalette.textPrimary)
-            selectionValue("Down", value: point.summary.downloadedBytes, color: RoundtripPalette.accent)
-            selectionValue("Up", value: point.summary.uploadedBytes, color: RoundtripPalette.green)
-        }
-        .font(.system(size: 11))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.regularMaterial)
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(RoundtripPalette.textPrimary.opacity(0.12), lineWidth: 1))
-        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-    }
-
-    private func selectionValue(_ label: String, value: UInt64, color: Color) -> some View {
-        HStack(spacing: 4) {
-            Text(label)
-                .foregroundStyle(RoundtripPalette.textSecondary)
-            Text(UsageByteFormatter.string(from: value))
-                .fontWeight(.semibold)
-                .foregroundStyle(color)
-                .monospacedDigit()
-        }
+        UsageBarChart(
+            points: state.status.selectedChartPoints,
+            label: chartDateLabel(for:),
+            selectedPoint: $selectedChartPoint,
+            highlightBusiest: false,
+            topPadding: 8
+        )
     }
 
     private func chartDateLabel(for date: Date) -> String {
@@ -483,8 +320,7 @@ struct OverviewView: View {
     private func networkRow(usage: NetworkUsage, isHighlighted: Bool) -> some View {
         Button {
             state.selectNetwork(usage.connection)
-            openWindow(id: "network-detail")
-            NSApp.activate(ignoringOtherApps: true)
+            navigation.openDetail(from: .overview)
         } label: {
             HStack(spacing: 16) {
                 HStack(spacing: 8) {

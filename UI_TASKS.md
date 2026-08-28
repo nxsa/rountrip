@@ -13,10 +13,10 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
       chart, and network breakdown. (done)
 - [x] **Networks List** — table of saved networks with name, last seen,
       sessions, down/up/total. (done)
-- [ ] **Network Detail** — per-network page with metrics, week chart, and
-      details grid.
-- [ ] **Network Detail - Today** — same detail view, today's range.
-- [ ] **Network Detail - Month** — same detail view, monthly range.
+- [x] **Network Detail** — per-network page with metrics, week chart, and
+      details grid. (done)
+- [x] **Network Detail - Today** — same detail view, today's range. (done)
+- [x] **Network Detail - Month** — same detail view, monthly range. (done)
 - [ ] **Settings** — general / tracking / alerts / data preferences with
       toggles and popups.
 

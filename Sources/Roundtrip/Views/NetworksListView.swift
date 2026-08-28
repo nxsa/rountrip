@@ -1,10 +1,9 @@
-import AppKit
 import RoundtripCore
 import SwiftUI
 
 struct NetworksListView: View {
     @ObservedObject var state: AppState
-    @Environment(\.openWindow) private var openWindow
+    let onOpenDetail: (NetworkConnection) -> Void
     @State private var searchText = ""
 
     var body: some View {
@@ -116,8 +115,7 @@ struct NetworksListView: View {
 
         return Button {
             state.selectNetwork(connection)
-            openWindow(id: "network-detail")
-            NSApp.activate(ignoringOtherApps: true)
+            onOpenDetail(connection)
         } label: {
             HStack(spacing: 0) {
                 HStack(spacing: 8) {

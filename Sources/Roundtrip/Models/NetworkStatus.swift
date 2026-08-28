@@ -32,6 +32,9 @@ struct NetworkStatus {
     var detailPeriod: UsagePeriod = .today
     var detailSummary = UsageSummary()
     var detailChartPoints: [UsageChartPoint] = []
+    var detailSessionCount = 0
+    var detailFirstSeen: Date?
+    var detailAverageSession: TimeInterval?
     var currentSession: UsageSession?
     var didResetBaseline = false
     var didResetToday = false
