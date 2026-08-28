@@ -13,12 +13,12 @@ struct OverviewView: View {
         HStack(spacing: 0) {
             DashboardSidebar(section: $section, onSettings: openSettingsWindow)
             Rectangle()
-                .fill(Color(nsColor: .separatorColor))
+                .fill(RoundtripPalette.separator)
                 .frame(width: 1)
             content
         }
         .frame(minWidth: 820, minHeight: 560)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(RoundtripPalette.content)
         .onAppear {
             state.refresh()
         }
@@ -28,7 +28,7 @@ struct OverviewView: View {
         VStack(spacing: 0) {
             toolbar
             Rectangle()
-                .fill(Color(nsColor: .separatorColor))
+                .fill(RoundtripPalette.separator)
                 .frame(height: 1)
             switch section {
             case .overview:
@@ -42,11 +42,12 @@ struct OverviewView: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(section == .overview ? "Overview" : "Networks")
+            Text(section == .overview ? "Overview" : "Networks")
                     .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(RoundtripPalette.textPrimary)
                 Text(state.status.statusText)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(RoundtripPalette.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -66,22 +67,25 @@ struct OverviewView: View {
         }
         .padding(2)
         .frame(width: 197)
-        .background(Color(nsColor: .controlBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .background(RoundtripPalette.control)
+        .clipShape(Capsule())
     }
 
     private func selectorSegment(_ label: String, period: UsagePeriod) -> some View {
         let isSelected = state.status.selectedPeriod == period
         return Button {
-            state.selectPeriod(period)
+            withAnimation(.easeOut(duration: 0.15)) {
+                state.selectPeriod(period)
+            }
         } label: {
             Text(label)
                 .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                .foregroundStyle(isSelected ? RoundtripPalette.textPrimary : RoundtripPalette.textSecondary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 23)
-                .background(isSelected ? Color(nsColor: .textBackgroundColor) : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .background(isSelected ? RoundtripPalette.selected : Color.clear)
+                .clipShape(Capsule())
+                .shadow(color: isSelected ? Color.black.opacity(0.18) : .clear, radius: 1.5, y: 0.75)
         }
         .buttonStyle(.plain)
     }
@@ -103,6 +107,7 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("By network")
                     .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(RoundtripPalette.textPrimary)
                 networkTable
             }
             .padding(20)
@@ -116,7 +121,7 @@ struct OverviewView: View {
                 title: "Total usage",
                 icon: "gauge",
                 value: state.status.selectedSummary.totalBytes,
-                iconColor: .secondary,
+                iconColor: RoundtripPalette.textSecondary,
                 emphasized: true
             )
             metricDivider
@@ -124,21 +129,21 @@ struct OverviewView: View {
                 title: "Download",
                 icon: "arrow.down",
                 value: state.status.selectedSummary.downloadedBytes,
-                iconColor: .accentColor
+                iconColor: RoundtripPalette.accent
             )
             metricDivider
             metricCell(
                 title: "Upload",
                 icon: "arrow.up",
                 value: state.status.selectedSummary.uploadedBytes,
-                iconColor: .green
+                iconColor: RoundtripPalette.green
             )
             metricDivider
             metricCell(
                 title: "Avg / hour",
                 icon: "activity",
                 value: averagePerHour,
-                iconColor: .secondary
+                iconColor: RoundtripPalette.textSecondary
             )
         }
     }
@@ -159,10 +164,10 @@ struct OverviewView: View {
                     .foregroundStyle(iconColor)
             }
             .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(RoundtripPalette.textSecondary)
             Text(UsageByteFormatter.string(from: value))
                 .font(.system(size: emphasized ? 21 : 15, weight: emphasized ? .semibold : .medium))
-                .foregroundStyle(.primary)
+                .foregroundStyle(RoundtripPalette.textPrimary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -173,7 +178,7 @@ struct OverviewView: View {
 
     private var metricDivider: some View {
         Rectangle()
-            .fill(Color(nsColor: .separatorColor))
+            .fill(RoundtripPalette.separator)
             .frame(width: 1, height: 36)
     }
 
@@ -190,11 +195,12 @@ struct OverviewView: View {
     private var usageChart: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Text("Usage today")
+                Text("Usage \(state.status.selectedPeriod.shortTitle.lowercased())")
                     .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(RoundtripPalette.textPrimary)
                 Spacer(minLength: 0)
-                legendItem("Download", color: .accentColor)
-                legendItem("Upload", color: .green)
+                legendItem("Download", color: RoundtripPalette.chartBar)
+                legendItem("Upload", color: RoundtripPalette.green)
             }
             .frame(height: 16)
             chartBars
@@ -211,13 +217,13 @@ struct OverviewView: View {
                 .frame(width: 8, height: 8)
             Text(label)
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(RoundtripPalette.textSecondary)
         }
     }
 
     private var chartBars: some View {
         GeometryReader { geometry in
-            let points = state.status.todayChartPoints
+            let points = state.status.selectedChartPoints
             let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
             let gap: CGFloat = 3
             let columnWidth = max(
@@ -230,33 +236,44 @@ struct OverviewView: View {
                     let downloadHeight = CGFloat(point.summary.downloadedBytes) / CGFloat(maximum) * 132
                     let uploadHeight = CGFloat(point.summary.uploadedBytes) / CGFloat(maximum) * 132
 
-                    VStack(spacing: 0) {
-                        if uploadHeight > 0 {
-                            Rectangle()
-                                .fill(Color.green)
-                                .frame(height: max(uploadHeight, 2))
-                        }
+                    VStack(spacing: 1) {
                         if downloadHeight > 0 {
                             Rectangle()
-                                .fill(Color.accentColor)
+                                .fill(RoundtripPalette.chartBar)
                                 .frame(height: max(downloadHeight, 2))
+                                .clipShape(UnevenRoundedRectangle(
+                                    topLeadingRadius: 2,
+                                    bottomLeadingRadius: 0,
+                                    bottomTrailingRadius: 0,
+                                    topTrailingRadius: 2
+                                ))
+                        }
+                        if uploadHeight > 0 {
+                            Rectangle()
+                                .fill(RoundtripPalette.green)
+                                .frame(height: max(uploadHeight, 2))
+                                .clipShape(UnevenRoundedRectangle(
+                                    topLeadingRadius: 0,
+                                    bottomLeadingRadius: 2,
+                                    bottomTrailingRadius: 2,
+                                    topTrailingRadius: 0
+                                ))
                         }
                     }
                     .frame(width: columnWidth)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 2))
         }
     }
 
     private var chartAxis: some View {
-        let labels = ["12 AM", "4 AM", "8 AM", "12 PM", "4 PM", "8 PM", "Now"]
+        let labels = chartAxisLabels
         return HStack(spacing: 0) {
             ForEach(labels, id: \.self) { label in
                 Text(label)
                     .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(RoundtripPalette.textTertiary)
                     .frame(
                         maxWidth: .infinity,
                         alignment: label == labels.first
@@ -267,10 +284,75 @@ struct OverviewView: View {
         }
     }
 
+    private var chartAxisLabels: [String] {
+        let points = state.status.selectedChartPoints
+        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
+        let interval = UsageAggregator.range(
+            for: state.status.selectedPeriod,
+            now: Date(),
+            calendar: calendar
+        )
+
+        switch granularity {
+        case .hourly:
+            if points.isEmpty {
+                return [0, 4, 8, 12, 16, 20, 23].map { hour in
+                    let date = calendar.date(byAdding: .hour, value: hour, to: interval.start) ?? interval.start
+                    return hour == 23 ? "Now" : Self.hourFormatter.string(from: date)
+                }
+            }
+            let selected = [0, 4, 8, 12, 16, 20].compactMap { index in
+                points.indices.contains(index) ? points[index].date : nil
+            } + (points.last.map { [$0.date] } ?? [])
+            return selected.enumerated().map { index, date in
+                index == selected.count - 1 ? "Now" : Self.hourFormatter.string(from: date)
+            }
+        case .daily:
+            if points.isEmpty {
+                return (0..<7).map { index in
+                    let date = calendar.date(byAdding: .day, value: index, to: interval.start) ?? interval.start
+                    return Self.dayFormatter.string(from: date)
+                }
+            }
+            return points.map { Self.dayFormatter.string(from: $0.date) }
+        case .weekly:
+            if points.isEmpty {
+                return (0..<5).map { index in
+                    let date = calendar.date(
+                        byAdding: .weekOfYear,
+                        value: index,
+                        to: interval.start
+                    ) ?? interval.start
+                    return Self.monthDayFormatter.string(from: date)
+                }
+            }
+            return points.map { Self.monthDayFormatter.string(from: $0.date) }
+        }
+    }
+
+    private static let hourFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h a"
+        return formatter
+    }()
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE"
+        return formatter
+    }()
+
+    private static let monthDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter
+    }()
+
     private var networkBreakdown: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("By network")
                 .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(RoundtripPalette.textPrimary)
             networkTable
         }
     }
@@ -280,7 +362,7 @@ struct OverviewView: View {
             ForEach(Array(networkRows.enumerated()), id: \.element.id) { index, usage in
                 if index > 0 {
                     Rectangle()
-                        .fill(Color(nsColor: .separatorColor))
+                        .fill(RoundtripPalette.separator)
                         .frame(height: 1)
                 }
                 networkRow(usage: usage, isHighlighted: index == 0 && !state.status.networks.isEmpty)
@@ -316,10 +398,14 @@ struct OverviewView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "wifi")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(isHighlighted ? Color.green : Color.secondary.opacity(0.6))
+                        .foregroundStyle(
+                            isHighlighted
+                                ? RoundtripPalette.green
+                                : RoundtripPalette.textTertiary.opacity(0.7)
+                        )
                     Text(usage.connection.displayName)
                         .font(.system(size: 13, weight: isHighlighted ? .semibold : .regular))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(RoundtripPalette.textPrimary)
                         .lineLimit(1)
                 }
                 .frame(width: 170, alignment: .leading)
@@ -331,7 +417,7 @@ struct OverviewView: View {
 
                 Text(UsageByteFormatter.string(from: usage.summary.totalBytes))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(RoundtripPalette.textSecondary)
                     .monospacedDigit()
                     .frame(width: 74, alignment: .trailing)
             }
@@ -347,9 +433,9 @@ struct OverviewView: View {
             let fraction = CGFloat(usage.summary.totalBytes) / CGFloat(maximum)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(RoundtripPalette.control)
                 Capsule()
-                    .fill(fraction >= 1 ? Color.accentColor : Color.accentColor.opacity(0.35))
+                    .fill(fraction >= 1 ? RoundtripPalette.chartBar : RoundtripPalette.chartBarDim)
                     .frame(width: geometry.size.width * fraction)
             }
         }

@@ -23,7 +23,7 @@ struct DashboardSidebar: View {
         .padding(.bottom, 14)
         .frame(width: 190)
         .frame(maxHeight: .infinity)
-        .background(Color(nsColor: .underPageBackgroundColor))
+        .background(RoundtripPalette.sidebar)
     }
 
     private func sidebarItem(_ target: DashboardSection, icon: String, title: String) -> some View {
@@ -35,15 +35,15 @@ struct DashboardSidebar: View {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 15)
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isSelected ? RoundtripPalette.accent : RoundtripPalette.textSecondary)
                 Text(title)
                     .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+                    .foregroundStyle(isSelected ? RoundtripPalette.textPrimary : RoundtripPalette.textSecondary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(isSelected ? Color(nsColor: .controlBackgroundColor) : Color.clear)
+            .background(isSelected ? RoundtripPalette.control : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
@@ -56,10 +56,10 @@ struct DashboardSidebar: View {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 15)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(RoundtripPalette.textSecondary)
                 Text("Settings")
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(RoundtripPalette.textSecondary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
@@ -80,7 +80,7 @@ struct DashboardSidebar: View {
                 .font(.system(size: 11))
                 .lineLimit(1)
         }
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(RoundtripPalette.textTertiary)
         .padding(.leading, 10)
     }
 

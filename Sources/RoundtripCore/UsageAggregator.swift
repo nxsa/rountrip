@@ -95,6 +95,17 @@ public enum UsageAggregator {
         }
     }
 
+    public static func overviewChartGranularity(for period: UsagePeriod) -> UsageChartGranularity {
+        switch period {
+        case .today, .yesterday:
+            .hourly
+        case .thisWeek, .lastWeek:
+            .daily
+        case .thisMonth, .lastMonth:
+            .weekly
+        }
+    }
+
     public static func chartPoints(
         from buckets: [UsageBucket],
         in interval: DateInterval,

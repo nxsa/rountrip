@@ -180,6 +180,19 @@ public final class UsageStore {
         )
     }
 
+    public func chartPoints(
+        in interval: DateInterval,
+        granularity: UsageChartGranularity,
+        calendar: Calendar = .current
+    ) throws -> [UsageChartPoint] {
+        UsageAggregator.chartPoints(
+            from: try buckets(in: interval),
+            in: interval,
+            granularity: granularity,
+            calendar: calendar
+        )
+    }
+
     public func sessions() throws -> [UsageSession] {
         let sql = """
         SELECT s.id, n.id, n.display_name, n.interface_name,
