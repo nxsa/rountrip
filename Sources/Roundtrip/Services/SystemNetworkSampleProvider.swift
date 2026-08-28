@@ -126,6 +126,12 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
         switch interface.type {
         case .wifi:
             let ssid = CWWiFiClient.shared().interface(withName: interface.name)?.ssid()
+            if let ssid, AppPreferences.pauseOnHotspot, Self.isPersonalHotspot(ssid) {
+                RoundtripDiagnostics.monitoring.info(
+                    "Paused tracking on personal hotspot \(ssid, privacy: .public)"
+                )
+                return nil
+            }
             displayName = ssid ?? "Wi-Fi (SSID unavailable)"
             networkIdentifier = ssid.map { "wifi:ssid:\($0)" } ?? "wifi:interface:\(interface.name)"
             networkNameAvailable = ssid != nil
@@ -149,6 +155,13 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
             interfaceName: interface.name,
             networkNameAvailable: networkNameAvailable
         )
+    }
+
+    private static func isPersonalHotspot(_ ssid: String) -> Bool {
+        let normalized = ssid.lowercased()
+        return ["iphone", "personal hotspot", "android", "samsung"].contains {
+            normalized.contains($0)
+        }
     }
 }
 

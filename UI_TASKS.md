@@ -17,8 +17,8 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
       details grid. (done)
 - [x] **Network Detail - Today** — same detail view, today's range. (done)
 - [x] **Network Detail - Month** — same detail view, monthly range. (done)
-- [ ] **Settings** — general / tracking / alerts / data preferences with
-      toggles and popups.
+- [x] **Settings** — general / tracking / alerts / data preferences with
+      toggles and popups. (done)
 
 ### Status states
 

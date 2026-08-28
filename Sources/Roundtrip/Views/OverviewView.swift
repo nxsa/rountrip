@@ -1,4 +1,3 @@
-import AppKit
 import RoundtripCore
 import SwiftUI
 
@@ -13,8 +12,7 @@ struct OverviewView: View {
         HStack(spacing: 0) {
             DashboardSidebar(
                 selected: navigation.sidebarSelection,
-                onSelect: navigation.show,
-                onSettings: openSettingsWindow
+                onSelect: navigation.show
             )
             Rectangle()
                 .fill(RoundtripPalette.separator)
@@ -45,6 +43,8 @@ struct OverviewView: View {
                 NetworkDetailView(state: state) {
                     navigation.back()
                 }
+            case .settings:
+                SettingsView(state: state)
             }
         }
     }
@@ -121,7 +121,8 @@ struct OverviewView: View {
         let interval = UsageAggregator.range(
             for: state.status.selectedPeriod,
             now: Date(),
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         let hours = max(1, Int(interval.duration / 3600))
         return state.status.selectedSummary.totalBytes / UInt64(hours)
@@ -231,7 +232,8 @@ struct OverviewView: View {
         let interval = UsageAggregator.range(
             for: state.status.selectedPeriod,
             now: Date(),
-            calendar: calendar
+            calendar: calendar,
+            statsRolloverDay: AppPreferences.statsRolloverDay
         )
         let component: Calendar.Component
         switch granularity {
@@ -369,14 +371,4 @@ struct OverviewView: View {
         }
     }
 
-    private func openSettingsWindow() {
-        let selectors = ["showSettingsWindow:", "showPreferencesWindow:"]
-        for name in selectors {
-            let selector = NSSelectorFromString(name)
-            if NSApp.responds(to: selector) {
-                NSApp.sendAction(selector, to: nil, from: nil)
-                return
-            }
-        }
-    }
 }

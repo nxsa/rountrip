@@ -13,6 +13,7 @@ enum RoundtripPalette {
     static let chartBar = accent
     static let chartBarDim = dynamic("#007AFF33", "#0A84FF33")
     static let green = dynamic("#28A745", "#30D158")
+    static let red = dynamic("#D70015", "#FF453A")
     static let separator = dynamic("#0000001A", "#FFFFFF1A")
 
     private static func dynamic(_ lightHex: String, _ darkHex: String) -> Color {
