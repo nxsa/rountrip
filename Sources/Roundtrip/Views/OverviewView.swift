@@ -4,15 +4,14 @@ import SwiftUI
 
 struct OverviewView: View {
     @ObservedObject var state: AppState
-    @Environment(\.openWindow) private var openWindow
-    @State private var section: DashboardSection = .overview
+    @ObservedObject var navigation: MainNavigation
     @State private var selectedChartPoint: UsageChartPoint?
 
     private let calendar = Calendar.autoupdatingCurrent
 
     var body: some View {
         HStack(spacing: 0) {
-            DashboardSidebar(section: $section, onSettings: openSettingsWindow)
+            DashboardSidebar(section: $navigation.route, onSettings: openSettingsWindow)
             Rectangle()
                 .fill(RoundtripPalette.separator)
                 .frame(width: 1)
@@ -27,7 +26,7 @@ struct OverviewView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            switch section {
+            switch navigation.route {
             case .overview:
                 toolbar
                 Rectangle()
@@ -35,7 +34,13 @@ struct OverviewView: View {
                     .frame(height: 1)
                 overviewBody
             case .networks:
-                NetworksListView(state: state)
+                NetworksListView(state: state) { _ in
+                    navigation.openDetail(from: .networks)
+                }
+            case .detail:
+                NetworkDetailView(state: state) {
+                    navigation.back()
+                }
             }
         }
     }
@@ -422,8 +427,7 @@ struct OverviewView: View {
     private func networkRow(usage: NetworkUsage, isHighlighted: Bool) -> some View {
         Button {
             state.selectNetwork(usage.connection)
-            openWindow(id: "network-detail")
-            NSApp.activate(ignoringOtherApps: true)
+            navigation.openDetail(from: .overview)
         } label: {
             HStack(spacing: 16) {
                 HStack(spacing: 8) {

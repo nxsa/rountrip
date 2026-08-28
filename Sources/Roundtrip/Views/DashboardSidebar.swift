@@ -4,6 +4,7 @@ import SwiftUI
 enum DashboardSection: String, CaseIterable, Hashable {
     case overview
     case networks
+    case detail
 }
 
 struct DashboardSidebar: View {

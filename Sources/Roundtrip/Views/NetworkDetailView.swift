@@ -1,11 +1,9 @@
-import AppKit
 import RoundtripCore
 import SwiftUI
 
 struct NetworkDetailView: View {
     @ObservedObject var state: AppState
-    @Environment(\.dismiss) private var dismiss
-    @State private var section: DashboardSection = .networks
+    var onBack: () -> Void = {}
     @State private var wifiInfo = WiFiConnectionInfo(bssid: nil, security: nil)
     @State private var limitEnabled = false
     @State private var limitValue = "0"
@@ -16,14 +14,8 @@ struct NetworkDetailView: View {
     var body: some View {
         Group {
             if let connection = state.status.selectedNetwork {
-                HStack(spacing: 0) {
-                    DashboardSidebar(section: $section, onSettings: openSettingsWindow)
-                    Rectangle()
-                        .fill(RoundtripPalette.separator)
-                        .frame(width: 1)
-                    content(connection)
-                }
-                .background(RoundtripPalette.content)
+                content(connection)
+                    .background(RoundtripPalette.content)
             } else {
                 VStack(spacing: 8) {
                     Text("No network selected")
@@ -68,7 +60,7 @@ struct NetworkDetailView: View {
     private func toolbar(_ connection: NetworkConnection) -> some View {
         HStack(spacing: 12) {
             Button {
-                dismiss()
+                onBack()
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 13, weight: .semibold))
@@ -423,17 +415,6 @@ struct NetworkDetailView: View {
         defaults.set(limitEnabled, forKey: key + ".enabled")
         defaults.set(limitValue, forKey: key + ".value")
         defaults.set(limitUnit, forKey: key + ".unit")
-    }
-
-    private func openSettingsWindow() {
-        let selectors = ["showSettingsWindow:", "showPreferencesWindow:"]
-        for name in selectors {
-            let selector = NSSelectorFromString(name)
-            if NSApp.responds(to: selector) {
-                NSApp.sendAction(selector, to: nil, from: nil)
-                return
-            }
-        }
     }
 
     private static func downsample(_ dates: [Date]) -> [Date] {

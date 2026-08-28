@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct RoundtripApp: App {
     @StateObject private var state = AppState()
+    @StateObject private var navigation = MainNavigation()
 
     init() {
         RoundtripDiagnostics.app.info("Roundtrip app launched")
@@ -17,17 +18,12 @@ struct RoundtripApp: App {
         .menuBarExtraStyle(.window)
 
         WindowGroup("Roundtrip", id: "main") {
-            ContentView(state: state)
+            ContentView(state: state, navigation: navigation)
         }
         .defaultSize(width: 820, height: 560)
         .commands {
-            RoundtripCommands(state: state)
+            RoundtripCommands(state: state, navigation: navigation)
         }
-
-        Window("Network Detail", id: "network-detail") {
-            NetworkDetailView(state: state)
-        }
-        .defaultSize(width: 820, height: 560)
 
         Settings {
             SettingsView()
