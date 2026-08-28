@@ -29,7 +29,7 @@ closely (see `DESIGN.md`) before introducing implementation-specific changes.
 ### Menu bar
 
 - [x] **Menu Bar Popover** — the app's dropdown/popover panel. (done)
-- [ ] **Menu Bar Extra (Light)** — the menu bar extra widget.
+- [x] **Menu Bar Extra (Light)** — the menu bar extra widget. (done)
 
 ## Notes
 
