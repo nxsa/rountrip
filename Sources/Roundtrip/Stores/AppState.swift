@@ -165,6 +165,11 @@ final class AppState: ObservableObject {
                 calendar: calendar
             )
             status.selectedSummary = try store.summary(in: selectedInterval)
+            status.selectedChartPoints = try store.chartPoints(
+                in: selectedInterval,
+                granularity: UsageAggregator.overviewChartGranularity(for: status.selectedPeriod),
+                calendar: calendar
+            )
             status.networks = try store.networkUsages(in: selectedInterval)
             refreshNetworkDetail(at: date)
         } catch {

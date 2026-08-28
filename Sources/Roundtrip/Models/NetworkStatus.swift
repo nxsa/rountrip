@@ -13,6 +13,7 @@ struct NetworkStatus {
     var lastSampleDate: Date?
     var today = UsageSummary()
     var todayChartPoints: [UsageChartPoint] = []
+    var selectedChartPoints: [UsageChartPoint] = []
     var selectedPeriod: UsagePeriod = .today
     var selectedSummary = UsageSummary()
     var networks: [NetworkUsage] = []

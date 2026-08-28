@@ -19,7 +19,7 @@ struct RoundtripApp: App {
         WindowGroup("Roundtrip", id: "main") {
             ContentView(state: state)
         }
-        .defaultSize(width: 760, height: 560)
+        .defaultSize(width: 820, height: 560)
         .commands {
             RoundtripCommands(state: state)
         }
