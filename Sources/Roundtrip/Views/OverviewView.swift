@@ -52,42 +52,15 @@ struct OverviewView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            rangeSelector
+            RangeSelector(selected: state.status.selectedPeriod) { period in
+                selectedChartPoint = nil
+                withAnimation(.easeOut(duration: 0.15)) {
+                    state.selectPeriod(period)
+                }
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 64)
-    }
-
-    private var rangeSelector: some View {
-        HStack(spacing: 2) {
-            selectorSegment("Today", period: .today)
-            selectorSegment("Week", period: .thisWeek)
-            selectorSegment("Month", period: .thisMonth)
-        }
-        .padding(2)
-        .frame(width: 197)
-        .background(RoundtripPalette.control)
-        .clipShape(Capsule())
-    }
-
-    private func selectorSegment(_ label: String, period: UsagePeriod) -> some View {
-        let isSelected = state.status.selectedPeriod == period
-        return Button {
-            selectedChartPoint = nil
-            withAnimation(.easeOut(duration: 0.15)) {
-                state.selectPeriod(period)
-            }
-        } label: {
-            Text(label)
-                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                .foregroundStyle(isSelected ? RoundtripPalette.textPrimary : RoundtripPalette.textSecondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 23)
-                .background(isSelected ? RoundtripPalette.selected : Color.clear)
-                .clipShape(Capsule())
-                .shadow(color: isSelected ? Color.black.opacity(0.18) : .clear, radius: 1.5, y: 0.75)
-        }
-        .buttonStyle(.plain)
     }
 
     private var overviewBody: some View {
@@ -104,69 +77,35 @@ struct OverviewView: View {
 
     private var metricsRow: some View {
         HStack(spacing: 0) {
-            metricCell(
+            DashboardMetric(
                 title: "Total usage",
                 icon: "gauge",
                 value: state.status.selectedSummary.totalBytes,
                 iconColor: RoundtripPalette.textSecondary,
                 emphasized: true
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Download",
                 icon: "arrow.down",
                 value: state.status.selectedSummary.downloadedBytes,
                 iconColor: RoundtripPalette.accent
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Upload",
                 icon: "arrow.up",
                 value: state.status.selectedSummary.uploadedBytes,
                 iconColor: RoundtripPalette.green
             )
-            metricDivider
-            metricCell(
+            DashboardMetricDivider()
+            DashboardMetric(
                 title: "Avg / hour",
                 icon: "activity",
                 value: averagePerHour,
                 iconColor: RoundtripPalette.textSecondary
             )
         }
-    }
-
-    private func metricCell(
-        title: String,
-        icon: String,
-        value: UInt64,
-        iconColor: Color,
-        emphasized: Bool = false
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(iconColor)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(RoundtripPalette.textSecondary)
-            Text(UsageByteFormatter.string(from: value))
-                .font(.system(size: emphasized ? 21 : 15, weight: emphasized ? .semibold : .medium))
-                .foregroundStyle(RoundtripPalette.textPrimary)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 50)
-    }
-
-    private var metricDivider: some View {
-        Rectangle()
-            .fill(RoundtripPalette.separator)
-            .frame(width: 1, height: 36)
     }
 
     private var averagePerHour: UInt64 {

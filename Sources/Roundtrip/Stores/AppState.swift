@@ -231,6 +231,18 @@ final class AppState: ObservableObject {
                 granularity: UsageAggregator.chartGranularity(for: status.detailPeriod),
                 calendar: calendar
             )
+            let sessions = try store.sessions().filter {
+                $0.connection.identifier == connection.identifier
+            }
+            status.detailSessionCount = sessions.count
+            status.detailFirstSeen = sessions.map(\.startedAt).min()
+            let durations = sessions.map { session -> TimeInterval in
+                let end = session.endedAt ?? date
+                return end.timeIntervalSince(session.startedAt)
+            }
+            status.detailAverageSession = durations.isEmpty
+                ? nil
+                : durations.reduce(0, +) / Double(durations.count)
         } catch {
             status.persistenceError = error.localizedDescription
         }

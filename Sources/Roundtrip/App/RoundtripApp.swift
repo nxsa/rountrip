@@ -27,7 +27,7 @@ struct RoundtripApp: App {
         Window("Network Detail", id: "network-detail") {
             NetworkDetailView(state: state)
         }
-        .defaultSize(width: 720, height: 560)
+        .defaultSize(width: 820, height: 560)
 
         Settings {
             SettingsView()

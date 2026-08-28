@@ -158,7 +158,7 @@ public final class UsageStore {
         granularity: UsageChartGranularity,
         calendar: Calendar = .current
     ) throws -> [UsageChartPoint] {
-        UsageAggregator.chartPoints(
+        UsageAggregator.completeChartPoints(
             from: try buckets(in: interval),
             in: interval,
             networkIdentifier: networkIdentifier,
