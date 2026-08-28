@@ -5,6 +5,7 @@ struct NetworkDetailView: View {
     @ObservedObject var state: AppState
     var onBack: () -> Void = {}
     @State private var wifiInfo = WiFiConnectionInfo(bssid: nil, security: nil)
+    @State private var selectedDetailPoint: UsageChartPoint?
     @State private var limitEnabled = false
     @State private var limitValue = "0"
     @State private var limitUnit = "GB"
@@ -34,6 +35,7 @@ struct NetworkDetailView: View {
             loadLimitPreferences()
         }
         .onChange(of: state.status.selectedNetwork) { _ in
+            selectedDetailPoint = nil
             reloadWiFiInfo()
             loadLimitPreferences()
         }
@@ -86,6 +88,7 @@ struct NetworkDetailView: View {
             Spacer(minLength: 0)
 
             RangeSelector(selected: state.status.detailPeriod) { period in
+                selectedDetailPoint = nil
                 state.selectDetailPeriod(period)
             }
         }
@@ -168,50 +171,13 @@ struct NetworkDetailView: View {
     }
 
     private var chartBars: some View {
-        GeometryReader { geometry in
-            let points = state.status.detailChartPoints
-            let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-            let busiestID = points.max { $0.summary.totalBytes < $1.summary.totalBytes }?.id
-            let gap: CGFloat = points.count > 10 ? 3 : 8
-            let columnWidth = max(
-                (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
-                1
-            )
-
-            HStack(alignment: .bottom, spacing: gap) {
-                ForEach(points) { point in
-                    let downloadHeight = CGFloat(point.summary.downloadedBytes) / CGFloat(maximum) * 120
-                    let uploadHeight = CGFloat(point.summary.uploadedBytes) / CGFloat(maximum) * 120
-
-                    VStack(spacing: 1) {
-                        if downloadHeight > 0 {
-                            Rectangle()
-                                .fill(point.id == busiestID ? RoundtripPalette.chartBar : RoundtripPalette.chartBarDim)
-                                .frame(height: max(downloadHeight, 2))
-                                .clipShape(UnevenRoundedRectangle(
-                                    topLeadingRadius: 2,
-                                    bottomLeadingRadius: 0,
-                                    bottomTrailingRadius: 0,
-                                    topTrailingRadius: 2
-                                ))
-                        }
-                        if uploadHeight > 0 {
-                            Rectangle()
-                                .fill(RoundtripPalette.green)
-                                .frame(height: max(uploadHeight, 2))
-                                .clipShape(UnevenRoundedRectangle(
-                                    topLeadingRadius: 0,
-                                    bottomLeadingRadius: 2,
-                                    bottomTrailingRadius: 2,
-                                    topTrailingRadius: 0
-                                ))
-                        }
-                    }
-                    .frame(width: columnWidth)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                }
-            }
-        }
+        UsageBarChart(
+            points: state.status.detailChartPoints,
+            label: pointDateLabel,
+            selectedPoint: $selectedDetailPoint,
+            highlightBusiest: true,
+            topPadding: 6
+        )
     }
 
     private var chartAxis: some View {
