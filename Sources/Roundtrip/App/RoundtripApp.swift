@@ -25,8 +25,5 @@ struct RoundtripApp: App {
             RoundtripCommands(state: state, navigation: navigation)
         }
 
-        Settings {
-            SettingsView()
-        }
     }
 }

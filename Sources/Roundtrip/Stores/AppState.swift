@@ -78,6 +78,18 @@ final class AppState: ObservableObject {
         }
     }
 
+    func clearHistory() {
+        do {
+            try store?.clearHistory()
+            status.networkList = []
+            refreshSummaries(at: Date())
+            RoundtripDiagnostics.persistence.info("Cleared all usage history")
+        } catch {
+            status.persistenceError = error.localizedDescription
+            RoundtripDiagnostics.persistence.error("Could not clear usage history: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func selectNetwork(_ connection: NetworkConnection) {
         RoundtripDiagnostics.ui.info("Opened network detail for interface \(connection.interfaceName, privacy: .public)")
         status.selectedNetwork = connection

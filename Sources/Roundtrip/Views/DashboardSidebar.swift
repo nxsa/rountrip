@@ -5,18 +5,18 @@ enum DashboardSection: String, CaseIterable, Hashable {
     case overview
     case networks
     case detail
+    case settings
 }
 
 struct DashboardSidebar: View {
     let selected: DashboardSection
     let onSelect: (DashboardSection) -> Void
-    var onSettings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             sidebarItem(.overview, icon: "gauge", title: "Overview")
             sidebarItem(.networks, icon: "wifi", title: "Networks")
-            settingsItem
+            sidebarItem(.settings, icon: "slider.horizontal.3", title: "Settings")
             Spacer(minLength: 0)
             appBadge
         }
@@ -46,27 +46,6 @@ struct DashboardSidebar: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(isSelected ? RoundtripPalette.control : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var settingsItem: some View {
-        Button(action: onSettings) {
-            HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 15)
-                    .foregroundStyle(RoundtripPalette.textSecondary)
-                Text("Settings")
-                    .font(.system(size: 13))
-                    .foregroundStyle(RoundtripPalette.textSecondary)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }

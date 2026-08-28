@@ -1,4 +1,3 @@
-import AppKit
 import RoundtripCore
 import SwiftUI
 
@@ -13,8 +12,7 @@ struct OverviewView: View {
         HStack(spacing: 0) {
             DashboardSidebar(
                 selected: navigation.sidebarSelection,
-                onSelect: navigation.show,
-                onSettings: openSettingsWindow
+                onSelect: navigation.show
             )
             Rectangle()
                 .fill(RoundtripPalette.separator)
@@ -45,6 +43,8 @@ struct OverviewView: View {
                 NetworkDetailView(state: state) {
                     navigation.back()
                 }
+            case .settings:
+                SettingsView(state: state)
             }
         }
     }
@@ -369,14 +369,4 @@ struct OverviewView: View {
         }
     }
 
-    private func openSettingsWindow() {
-        let selectors = ["showSettingsWindow:", "showPreferencesWindow:"]
-        for name in selectors {
-            let selector = NSSelectorFromString(name)
-            if NSApp.responds(to: selector) {
-                NSApp.sendAction(selector, to: nil, from: nil)
-                return
-            }
-        }
-    }
 }
