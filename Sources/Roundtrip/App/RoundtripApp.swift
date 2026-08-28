@@ -9,8 +9,10 @@ struct RoundtripApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("Roundtrip", systemImage: "arrow.left.arrow.right") {
+        MenuBarExtra {
             MenuBarView(state: state)
+        } label: {
+            MenuBarExtraLabel(state: state)
         }
         .menuBarExtraStyle(.window)
 
