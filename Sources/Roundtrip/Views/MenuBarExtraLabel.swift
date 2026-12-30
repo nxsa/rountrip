@@ -1,37 +1,46 @@
 import AppKit
-import RoundtripCore
 import SwiftUI
+
+struct MenuBarModePicker: View {
+    @AppStorage(MenuBarMode.preferenceKey) private var mode = MenuBarMode.dailyTotal
+
+    var body: some View {
+        Picker("Menu bar display", selection: $mode) {
+            ForEach(MenuBarMode.allCases, id: \.self) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
+    }
+}
 
 struct MenuBarExtraLabel: View {
     @ObservedObject var state: AppState
+    let mode: MenuBarMode
 
     var body: some View {
-        let totalValue = UsageByteFormatter.string(from: state.status.today.totalBytes)
-
-        HStack(spacing: 6) {
-            Image(systemName: Self.statusIconName)
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 14, height: 14)
-            Text(totalValue)
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
+        let usage = mode.display(for: state.status)
+        HStack(spacing: 4) {
+            if usage.warning {
+                Image(systemName: "exclamationmark.triangle")
+            }
+            if let direction = mode.directionSymbol {
+                Image(systemName: direction)
+            } else if !usage.warning {
+                Image(nsImage: RoundtripMark.menuBar)
+                    .renderingMode(.template)
+            }
+            if mode != .iconOnly {
+                Text(usage.text)
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .padding(.horizontal, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Roundtrip, \(totalValue) total today")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Roundtrip")
+        .accessibilityValue(usage.description)
+        .help("Roundtrip · \(usage.description)")
     }
-
-    private static let statusIconName: String = {
-        let candidates = [
-            "arrow.2.circlepath",
-            "arrow.triangle.2.circlepath",
-            "arrow.left.arrow.right",
-        ]
-        for name in candidates where NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
-            return name
-        }
-        return "arrow.left.arrow.right"
-    }()
 }

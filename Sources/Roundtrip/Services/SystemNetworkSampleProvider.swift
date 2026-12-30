@@ -15,15 +15,16 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
     private let pathMonitor = NWPathMonitor()
     private let monitorQueue = DispatchQueue(label: "com.roundtrip.network-monitor")
     private let counterReader = InterfaceCounterReader()
-    private let samplingInterval: TimeInterval
+    private var samplingInterval: TimeInterval
     private let locationPermission = LocationPermissionRequester()
     private var currentPath: NWPath?
     private var timer: Timer?
+    private var sleeping = false
     private var workspaceObservers: [NSObjectProtocol] = []
 
     init() {
         let configuredInterval = UserDefaults.standard.double(forKey: "samplingInterval")
-        samplingInterval = configuredInterval > 0 ? configuredInterval : 10
+        samplingInterval = configuredInterval.isFinite && configuredInterval > 0 ? configuredInterval : 10
     }
 
     func start() {
@@ -39,11 +40,7 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
         }
         pathMonitor.start(queue: monitorQueue)
 
-        timer = Timer.scheduledTimer(withTimeInterval: samplingInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.emitSample()
-            }
-        }
+        scheduleSamplingTimer()
 
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
@@ -53,6 +50,7 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor [weak self] in
+                    self?.sleeping = true
                     self?.emitDisconnectedSample()
                 }
             },
@@ -62,7 +60,11 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.currentPath = nil
+                    guard let self else { return }
+                    if !sleeping { emitDisconnectedSample() }
+                    sleeping = false
+                    currentPath = pathMonitor.currentPath
+                    emitSample()
                 }
             }
         ]
@@ -80,12 +82,28 @@ final class SystemNetworkSampleProvider: NetworkSampleProviding {
         locationPermission.stop()
     }
 
+    func updateSamplingInterval(_ interval: TimeInterval) {
+        guard interval.isFinite, interval > 0, interval != samplingInterval else { return }
+        samplingInterval = interval
+        if timer != nil { scheduleSamplingTimer() }
+    }
+
+    private func scheduleSamplingTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: samplingInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.emitSample()
+            }
+        }
+    }
+
     private func emitDisconnectedSample() {
         currentPath = nil
         onSample?(NetworkSample(date: Date(), connection: nil, counters: nil))
     }
 
     private func emitSample() {
+        guard !sleeping else { return }
         guard let currentPath else {
             onSample?(NetworkSample(date: Date(), connection: nil, counters: nil))
             return

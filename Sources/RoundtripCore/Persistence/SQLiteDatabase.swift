@@ -44,18 +44,20 @@ struct SQLiteRow {
 final class SQLiteDatabase {
     private var handle: OpaquePointer?
 
-    init(url: URL) throws {
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+    init(url: URL, readOnly: Bool = false) throws {
+        if !readOnly {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+        }
 
         var openedDatabase: OpaquePointer?
         let result = url.path.withCString { path in
             sqlite3_open_v2(
                 path,
                 &openedDatabase,
-                SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
+                (readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE) | SQLITE_OPEN_FULLMUTEX,
                 nil
             )
         }
@@ -77,7 +79,8 @@ final class SQLiteDatabase {
         }
     }
 
-    func execute(_ sql: String, values: [SQLiteValue] = []) throws {
+    @discardableResult
+    func execute(_ sql: String, values: [SQLiteValue] = []) throws -> Int32 {
         let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
         try bind(values, to: statement)
@@ -89,6 +92,7 @@ final class SQLiteDatabase {
         guard result == SQLITE_DONE else {
             throw SQLiteDatabaseError.stepFailed(message())
         }
+        return sqlite3_changes(handle)
     }
 
     func query(
@@ -119,7 +123,7 @@ final class SQLiteDatabase {
             try body()
             try execute("COMMIT")
         } catch {
-            try? execute("ROLLBACK")
+            _ = try? execute("ROLLBACK")
             throw error
         }
     }

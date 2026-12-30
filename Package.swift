@@ -28,7 +28,7 @@ let package = Package(
         ),
         .testTarget(
             name: "RoundtripTests",
-            dependencies: ["RoundtripCore"],
+            dependencies: ["RoundtripCore", "Roundtrip"],
             path: "Tests/RoundtripTests"
         )
     ]

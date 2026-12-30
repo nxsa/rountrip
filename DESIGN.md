@@ -26,6 +26,12 @@ Do not make the interface resemble a web application.
 - Technical
 - Calm
 
+## Visual identity
+
+[Roundtrip’s mark](Assets/Identity.png) pairs a blue download arrow with a teal upload arrow. Keep the open center and the gap between the arrows visible at small sizes. The navy background belongs to the app icon. Interface controls continue to use the system accent.
+
+Edit the layered artwork in [Icon Composer](Assets/Roundtrip.icon). Refresh the checked-in `Assets/Roundtrip.icns` fallback from the macOS asset compiler when the artwork changes. The menu bar uses the monochrome template in `RoundtripMark.swift` for daily total and icon-only modes. Preserve directional rate symbols and warning states.
+
 ## Typography
 
 Use the macOS system font / SF Pro.

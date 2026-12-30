@@ -6,9 +6,23 @@ import SwiftUI
 struct RoundtripCommands: Commands {
     @ObservedObject var state: AppState
     @ObservedObject var navigation: MainNavigation
+    @Environment(\.openWindow) private var openWindow
+    let onSettings: () -> Void
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…", action: onSettings)
+                .keyboardShortcut(",", modifiers: .command)
+        }
+
         CommandMenu("Roundtrip") {
+            Button("Back") {
+                navigation.back()
+                showMainWindow()
+            }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(navigation.route != .detail)
+
             Button("Show Overview") {
                 showOverview()
             }
@@ -21,30 +35,33 @@ struct RoundtripCommands: Commands {
             }
             .keyboardShortcut("1", modifiers: [.command])
 
-            Button("Yesterday") {
-                select(.yesterday)
-            }
-            .keyboardShortcut("2", modifiers: [.command])
+            Group {
+                Button("Yesterday") {
+                    select(.yesterday)
+                }
+                .keyboardShortcut("2", modifiers: [.command])
 
-            Button("This Week") {
-                select(.thisWeek)
-            }
-            .keyboardShortcut("3", modifiers: [.command])
+                Button("This Week") {
+                    select(.thisWeek)
+                }
+                .keyboardShortcut("3", modifiers: [.command])
 
-            Button("Last Week") {
-                select(.lastWeek)
-            }
-            .keyboardShortcut("4", modifiers: [.command])
+                Button("Last Week") {
+                    select(.lastWeek)
+                }
+                .keyboardShortcut("4", modifiers: [.command])
 
-            Button("This Month") {
-                select(.thisMonth)
-            }
-            .keyboardShortcut("5", modifiers: [.command])
+                Button("This Month") {
+                    select(.thisMonth)
+                }
+                .keyboardShortcut("5", modifiers: [.command])
 
-            Button("Last Month") {
-                select(.lastMonth)
+                Button("Last Month") {
+                    select(.lastMonth)
+                }
+                .keyboardShortcut("6", modifiers: [.command])
             }
-            .keyboardShortcut("6", modifiers: [.command])
+            .disabled(state.status.storage == .liveOnly)
 
             Divider()
 
@@ -52,18 +69,34 @@ struct RoundtripCommands: Commands {
                 showNetworkDetail()
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
+            .disabled(state.status.selectedNetwork == nil)
         }
     }
 
     private func select(_ period: UsagePeriod) {
+        if navigation.route == .detail, state.status.selectedNetwork != nil {
+            state.selectDetailPeriod(period)
+            showMainWindow()
+            return
+        }
+        if navigation.route == .networks {
+            state.selectNetworkRange(UsageSelection(preset: period))
+            showMainWindow()
+            return
+        }
         state.selectPeriod(period)
         showOverview()
+    }
+
+    private func showMainWindow() {
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func showOverview() {
         RoundtripDiagnostics.ui.info("Opened overview from native command")
         navigation.show(.overview)
-        NSApp.activate(ignoringOtherApps: true)
+        showMainWindow()
     }
 
     private func showNetworkDetail() {
@@ -73,7 +106,7 @@ struct RoundtripCommands: Commands {
         }
 
         RoundtripDiagnostics.ui.info("Opened network detail from native command")
-        navigation.openDetail(from: .overview)
-        NSApp.activate(ignoringOtherApps: true)
+        navigation.openDetail()
+        showMainWindow()
     }
 }

@@ -1,3 +1,4 @@
+import Foundation
 import RoundtripCore
 
 @MainActor
@@ -7,4 +8,9 @@ protocol NetworkSampleProviding: AnyObject {
 
     func start()
     func stop()
+    func updateSamplingInterval(_ interval: TimeInterval)
+}
+
+extension NetworkSampleProviding {
+    func updateSamplingInterval(_ interval: TimeInterval) {}
 }

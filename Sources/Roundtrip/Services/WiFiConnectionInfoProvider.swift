@@ -1,21 +1,25 @@
 import CoreWLAN
 import Foundation
+import RoundtripCore
 
 struct WiFiConnectionInfo {
+    let networkID: String
     let bssid: String?
     let security: String?
 }
 
 enum WiFiConnectionInfoProvider {
-    static func info(for interfaceName: String) -> WiFiConnectionInfo {
-        guard let interface = CWWiFiClient.shared().interface(withName: interfaceName) else {
-            return WiFiConnectionInfo(bssid: nil, security: nil)
-        }
+    static func info(for connection: NetworkConnection) -> WiFiConnectionInfo? {
+        guard let interface = CWWiFiClient.shared().interface(withName: connection.interfaceName),
+              let ssid = interface.ssid(), connection.identifier == "wifi:ssid:\(ssid)" else { return nil }
 
-        return WiFiConnectionInfo(
+        let info = WiFiConnectionInfo(
+            networkID: connection.id,
             bssid: interface.bssid(),
             security: securityName(interface.security())
         )
+        guard interface.ssid() == ssid else { return nil }
+        return info
     }
 
     private static func securityName(_ security: CWSecurity) -> String? {

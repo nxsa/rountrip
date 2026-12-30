@@ -4,342 +4,343 @@ import SwiftUI
 
 struct MenuBarView: View {
     @ObservedObject var state: AppState
+    let onSettings: () -> Void
+    @Environment(\.roundtripTextSize) private var textSize
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var showingResetConfirmation = false
-    @State private var selectedChartPoint: UsageChartPoint?
-
-    private let calendar = Calendar.autoupdatingCurrent
+    @State private var resetFailed = false
+    @State private var resetSucceeded = false
+    @State private var selectedChartDate: Date?
+    @State private var hoveredAction: PopoverAction?
+    @State private var visibleTip: PopoverAction?
 
     var body: some View {
-        content
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectedChartPoint = nil
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                content
+            }
+            .noticeTransition(showingResetConfirmation)
+            .noticeTransition(resetFailed)
+            if !showingResetConfirmation {
+                footer
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+            }
         }
+        .frame(width: 320)
+        .background {
+            Color(nsColor: .windowBackgroundColor)
+                .opacity(reduceTransparency || contrast == .increased ? 1 : 0.82)
+                .ignoresSafeArea()
+        }
+        // Draw above the glass group so its capsule can't clip the label.
+        .overlayPreferenceValue(ActionBounds.self) { bounds in
+            GeometryReader { proxy in
+                if let tip = visibleTip, let anchor = bounds[tip] {
+                    let rect = proxy[anchor]
+                    Text(tip.rawValue)
+                        .font(.callout)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                        .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+                        .fixedSize()
+                        .frame(width: rect.maxX, height: proxy.size.height,
+                               alignment: tip == .reset ? .topTrailing : .bottomTrailing)
+                        .offset(y: tip == .reset ? rect.maxY + 5 : rect.minY - proxy.size.height - 5)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .task(id: hoveredAction) {
+            guard let action = hoveredAction else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(400))
+                try Task.checkCancellation()
+                if hoveredAction == action { visibleTip = action }
+            } catch {}
+        }
+        .dismissUsageSuccess($resetSucceeded, total: state.status.today.totalBytes)
         .onAppear {
             state.refresh()
         }
         .onDisappear {
+            hoveredAction = nil
+            visibleTip = nil
             showingResetConfirmation = false
-            selectedChartPoint = nil
+            resetFailed = false
+            selectedChartDate = nil
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        switch state.status.popoverState {
-        case .empty:
-            MenuBarPopoverStateView(kind: .empty, onAction: nil)
-        case .disconnected:
-            MenuBarPopoverStateView(kind: .disconnected, onAction: openWiFiSettings)
-        case .error:
-            if state.status.locationPermissionDenied {
-                MenuBarPopoverStateView(
-                    kind: .error,
-                    onAction: openLocationSettings,
-                    messageOverride: "Roundtrip needs Location Services permission to identify Wi-Fi networks.",
-                    actionTitleOverride: "Open Location Settings…"
-                )
-            } else {
-                MenuBarPopoverStateView(
-                    kind: .error,
-                    onAction: state.refresh,
-                    messageOverride: "Roundtrip couldn’t access its local usage data.",
-                    actionTitleOverride: "Retry"
-                )
-            }
-        case .normal:
-            normalContent
+        if showingResetConfirmation {
+            resetConfirmation
+                .padding(16)
+                .frame(maxWidth: .infinity, minHeight: 194, alignment: .topLeading)
+                .transition(.opacity)
+        } else {
+            normalContent.transition(.opacity)
         }
     }
 
     private var normalContent: some View {
-        VStack(spacing: 0) {
-            if showingResetConfirmation {
-                resetConfirmation
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(16)
-            } else {
-                header
-                    .frame(height: 48)
-                    .padding(.horizontal, 12)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectedChartPoint = nil
-                    }
-                Divider()
+        VStack(alignment: .leading, spacing: 12) {
+            if state.status.todayUsageAvailable {
                 metrics
-                    .frame(height: 48)
-                    .padding(.horizontal, 12)
+                    .transaction { $0.animation = nil }
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectedChartPoint = nil
-                    }
-                Divider()
-                chart
-                    .frame(height: 96)
-                    .padding(.horizontal, 12)
-                Divider()
-                footer
-                    .frame(height: 48)
-                    .padding(.horizontal, 12)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectedChartPoint = nil
-                    }
+                    .onTapGesture { selectedChartDate = nil }
+                if resetSucceeded {
+                    Label("Today’s usage cleared", systemImage: "checkmark.circle")
+                        .roundtripFont(.caption)
+                        .foregroundStyle(.secondary)
+                } else if state.status.today.totalBytes == 0 {
+                    Text("No usage recorded today.")
+                        .roundtripFont(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    UsageBarChart(
+                        points: state.status.todayChartPoints,
+                        granularity: .hourly,
+                        selectedDate: $selectedChartDate,
+                        plotHeight: 74,
+                        compact: true
+                    )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Today’s hourly usage across all networks")
+                }
+            }
+            if state.status.storage.needsAttention {
+                UsageStorageNotice(storage: state.status.storage, onRetry: state.refresh)
+            }
+            Divider()
+            connectionRow
+                .contentShape(Rectangle())
+                .onTapGesture { selectedChartDate = nil }
+            if let note = state.status.networkNameWarning {
+                wifiNotice(note)
             }
         }
-        .frame(width: 320, height: 242)
+        .padding(16)
+        .noticeTransition(state.status.storage.needsAttention)
+        .noticeTransition(state.status.networkNameWarning != nil)
+        .noticeTransition(resetSucceeded)
     }
 
-    private func openWiFiSettings() {
+    private func wifiNotice(_ note: String) -> some View {
+        HStack(spacing: 8) {
+            Text(note)
+                .foregroundStyle(RoundtripPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if state.status.locationPermissionDenied {
+                Button("Location Settings…", action: Self.openLocationSettings)
+                    .controlSize(.small)
+            }
+        }
+        .roundtripFont(.caption)
+    }
+
+    private func openNetworkSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.network") else {
             return
         }
         NSWorkspace.shared.open(url)
     }
 
-    private func openLocationSettings() {
+    static func openLocationSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") else {
             return
         }
         NSWorkspace.shared.open(url)
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi")
+    private var connectionRow: some View {
+        let connection = state.status.connection
+        let icon = connection?.icon
+        let isWaiting = state.status.lastSampleDate == nil
+        let title = connection?.displayName ?? (isWaiting ? "Checking connection…" : "Offline")
+        return HStack(spacing: 8) {
+            Image(systemName: icon?.symbol ?? (isWaiting ? "network" : "wifi.slash"))
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.green)
+                .foregroundStyle(connection == nil ? Color.secondary : RoundtripPalette.green)
                 .frame(width: 20)
+                .help(icon?.label ?? title)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(state.status.connection?.displayName ?? "No network")
-                    .font(.system(size: 17, weight: .semibold))
+                Text(title)
+                    .roundtripFont(.subheadline, weight: .semibold)
+                    .help(title)
                     .lineLimit(1)
-                Text(connectionSubtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if connection != nil {
+                    Text(connectionSubtitle)
+                        .roundtripFont(.callout)
+                        .foregroundStyle(.secondary)
+                } else if !isWaiting {
+                    Button("Network Settings…", action: openNetworkSettings)
+                        .buttonStyle(.link)
+                        .foregroundStyle(.tint)
+                        .roundtripFont(.caption)
+                }
             }
 
             Spacer(minLength: 0)
-
-            Button {
-                showingResetConfirmation = true
-            } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.secondary.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-            }
-            .buttonStyle(.plain)
-            .help("Reset today’s tracking")
-            .accessibilityLabel("Reset today’s tracking")
         }
+    }
+
+    private var resetButton: some View {
+        Button {
+            selectedChartDate = nil
+            resetSucceeded = false
+            resetFailed = false
+            showingResetConfirmation = true
+        } label: {
+            Label("Reset Today", systemImage: "arrow.counterclockwise")
+                .labelStyle(.iconOnly)
+                .frame(width: 22, height: 22)
+                .contentShape(Circle())
+        }
+        .modifier(PopoverIconStyle())
+        .actionTip(.reset, hovered: $hoveredAction, visible: $visibleTip)
+        .accessibilityLabel("Reset today’s usage across all networks")
     }
 
     private var connectionSubtitle: String {
         guard let session = state.status.currentSession else {
-            return state.status.statusText
+            return "Connected"
         }
         return "Connected · \(durationString(since: session.startedAt))"
     }
 
     private var metrics: some View {
-        HStack(spacing: 0) {
-            metric(
-                title: "Total",
-                value: state.status.today.totalBytes,
-                symbol: "gauge",
-                color: .secondary,
-                emphasis: true
-            )
-            metric(
-                title: "Down",
-                value: state.status.today.downloadedBytes,
-                symbol: "arrow.down",
-                color: .accentColor,
-                emphasis: false
-            )
-            metric(
-                title: "Up",
-                value: state.status.today.uploadedBytes,
-                symbol: "arrow.up",
-                color: .green,
-                emphasis: false
-            )
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today · All networks")
+                        .roundtripFont(.callout, weight: .medium)
+                        .foregroundStyle(.secondary)
+                    Text(UsagePlot.bytes(state.status.today.totalBytes))
+                        .font(.system(size: 29 * textSize.scale, weight: .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if state.status.today.totalBytes > 0 { resetButton }
+            }
+            HStack(spacing: 10) {
+                transfer("Download", symbol: "arrow.down", bytes: state.status.today.downloadedBytes, color: RoundtripPalette.chartBar)
+                transfer("Upload", symbol: "arrow.up", bytes: state.status.today.uploadedBytes, color: RoundtripPalette.green)
+            }
         }
     }
 
-    private func metric(
-        title: String,
-        value: UInt64,
-        symbol: String,
-        color: Color,
-        emphasis: Bool
-    ) -> some View {
+    private func transfer(_ title: String, symbol: String, bytes: UInt64, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol)
+                Image(systemName: symbol).foregroundStyle(color)
             }
-            .font(.system(size: 13))
-            .foregroundStyle(color)
-            Text(UsageByteFormatter.string(from: value))
-                .font(.system(size: emphasis ? 21 : 18, weight: emphasis ? .semibold : .regular))
-                .foregroundStyle(emphasis ? .primary : .secondary)
+            .roundtripFont(.caption, weight: .medium)
+            .foregroundStyle(.secondary)
+            Text(UsagePlot.bytes(bytes))
+                .roundtripFont(.title3, weight: .medium)
+                .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var chart: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .top) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        selectedChartPoint = nil
-                    }
-
-                GeometryReader { geometry in
-                    let points = state.status.todayChartPoints
-                    let maximum = max(points.map(\.summary.totalBytes).max() ?? 0, 1)
-                    let gap: CGFloat = 2
-                    let barWidth = max(
-                        (geometry.size.width - gap * CGFloat(max(points.count - 1, 0))) / CGFloat(max(points.count, 1)),
-                        1
-                    )
-                    let currentHour = calendar.dateInterval(of: .hour, for: Date())?.start
-
-                    HStack(alignment: .bottom, spacing: gap) {
-                        ForEach(points) { point in
-                            let height = CGFloat(point.summary.totalBytes) / CGFloat(maximum) * 68
-                            let isCurrent = currentHour.map { point.date >= $0 } ?? false
-                            let isSelected = selectedChartPoint?.id == point.id
-
-                            Rectangle()
-                                .fill(isCurrent ? Color.accentColor : Color.accentColor.opacity(0.2))
-                                .frame(width: barWidth, height: max(height, point.summary.totalBytes == 0 ? 0 : 2))
-                                .clipShape(RoundedRectangle(cornerRadius: 2))
-                                .overlay {
-                                    if isSelected {
-                                        RoundedRectangle(cornerRadius: 2)
-                                            .stroke(Color.primary.opacity(0.7), lineWidth: 1)
-                                    }
-                                }
-                            .contentShape(Rectangle())
-                            .highPriorityGesture(
-                                TapGesture().onEnded {
-                                    guard point.summary.totalBytes > 0 else {
-                                        selectedChartPoint = nil
-                                        return
-                                    }
-                                    selectedChartPoint = point
-                                }
-                            )
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(point.date.formatted(date: .omitted, time: .shortened))
-                            .accessibilityValue(UsageByteFormatter.string(from: point.summary.totalBytes))
-                            .accessibilityHint("Shows the total usage for this hour")
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectedChartPoint = nil
-                }
-                .frame(height: 70)
-
-                if let selectedChartPoint {
-                    HStack(spacing: 6) {
-                        Text(selectedChartPoint.date.formatted(date: .omitted, time: .shortened))
-                        Text("·")
-                            .foregroundStyle(.secondary)
-                        Text(UsageByteFormatter.string(from: selectedChartPoint.summary.totalBytes))
-                            .fontWeight(.semibold)
-                    }
-                    .font(.system(size: 11))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.regularMaterial)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-                    .zIndex(1)
-                    .allowsHitTesting(false)
-                }
-            }
-
-            HStack {
-                Text("12 AM")
-                Spacer()
-                Text("6 AM")
-                Spacer()
-                Text("12 PM")
-                Spacer()
-                Text("6 PM")
-                Spacer()
-                Text("Now")
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(.tertiary)
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Today’s hourly usage")
+        .accessibilityElement(children: .combine)
+        .help(title)
     }
 
     private var footer: some View {
-        HStack(alignment: .center) {
-            Button("Open Roundtrip…") {
+        HStack(spacing: 10) {
+            Button("Open Roundtrip") {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.tint)
-            .font(.system(size: 13))
-
-            Spacer()
-
-            Button("Quit ⌘Q") {
-                NSApplication.shared.terminate(nil)
+            .buttonStyle(.link)
+            .roundtripFont(.callout, weight: .medium)
+            Spacer(minLength: 0)
+            if #available(macOS 26, *) {
+                secondaryActions.glassEffect(.regular, in: .capsule)
+            } else {
+                secondaryActions
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .font(.system(size: 13))
         }
+    }
+
+    private var secondaryActions: some View {
+        HStack(spacing: 0) {
+            Button(action: onSettings) {
+                Label("Settings", systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 36, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(FeedbackButtonStyle(radius: 17))
+            .actionTip(.settings, hovered: $hoveredAction, visible: $visibleTip)
+            Menu {
+                MenuBarModePicker().pickerStyle(.menu)
+                Divider()
+                Button("Quit Roundtrip") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q", modifiers: .command)
+            } label: {
+                Label("More actions", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 36, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .actionTip(.more, hovered: $hoveredAction, visible: $visibleTip)
+            .accessibilityLabel("More actions")
+        }
+        .padding(.horizontal, 3)
     }
 
     private var resetConfirmation: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Reset today’s tracking?")
-                .font(.headline)
-            Text("Only usage since local midnight will be removed. Previous periods remain stored.")
-                .font(.caption)
+                .roundtripFont(.headline)
+            Text("This clears usage since local midnight across all networks. Earlier periods are preserved.")
+                .roundtripFont(.caption)
                 .foregroundStyle(.secondary)
+            if resetFailed {
+                Text("Today’s usage couldn’t be cleared. Try again.")
+                    .roundtripFont(.caption)
+                    .foregroundStyle(.red)
+            }
             HStack {
-                Button("Reset Today", role: .destructive) {
-                    state.resetToday()
+                Spacer()
+                Button("Cancel", role: .cancel) {
                     showingResetConfirmation = false
                 }
-                Button("Cancel") {
-                    showingResetConfirmation = false
+                .keyboardShortcut(.cancelAction)
+                Button("Reset Today", role: .destructive) {
+                    resetSucceeded = state.resetToday()
+                    resetFailed = !resetSucceeded
+                    if resetSucceeded { showingResetConfirmation = false }
                 }
             }
-            .font(.caption)
+            .roundtripFont(.caption)
         }
     }
 
     private func durationString(since start: Date) -> String {
         let elapsed = max(0, Int(Date().timeIntervalSince(start)))
+        if elapsed < 60 { return "<1m" }
         let hours = elapsed / 3_600
         let minutes = (elapsed % 3_600) / 60
         if hours > 0 {
@@ -348,3 +349,48 @@ struct MenuBarView: View {
         return "\(minutes)m"
     }
 }
+
+private enum PopoverAction: String {
+    case reset = "Reset Today"
+    case settings = "Settings"
+    case more = "More actions"
+}
+
+private struct ActionBounds: PreferenceKey {
+    static var defaultValue: [PopoverAction: Anchor<CGRect>] { [:] }
+
+    static func reduce(value: inout [PopoverAction: Anchor<CGRect>], nextValue: () -> [PopoverAction: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    }
+}
+
+private extension View {
+    func actionTip(_ action: PopoverAction, hovered: Binding<PopoverAction?>, visible: Binding<PopoverAction?>) -> some View {
+        anchorPreference(key: ActionBounds.self, value: .bounds) { [action: $0] }
+            .onHover { inside in
+                if inside {
+                    visible.wrappedValue = nil
+                    hovered.wrappedValue = action
+                } else if hovered.wrappedValue == action {
+                    hovered.wrappedValue = nil
+                    visible.wrappedValue = nil
+                }
+            }
+    }
+}
+
+private struct PopoverIconStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else {
+            content.buttonStyle(FeedbackButtonStyle())
+        }
+    }
+}
+
+#if DEBUG
+#Preview("Menu Bar Popover") {
+    MenuBarView(state: .makePreview(), onSettings: {})
+}
+#endif

@@ -51,6 +51,18 @@ final class UsageAggregatorTests: XCTestCase {
         )
     }
 
+    func testHourlyAverageUsesOnlyElapsedTimeInCurrentPeriods() {
+        let now = date("2024-03-13T06:00:00Z")
+        XCTAssertEqual(UsageAggregator.averageBytesPerHour(6_000, for: .today, now: now, calendar: calendar), 1_000)
+        XCTAssertEqual(UsageAggregator.averageBytesPerHour(6_000, for: .yesterday, now: now, calendar: calendar), 250)
+        XCTAssertEqual(UsageAggregator.averageBytesPerHour(54_000, for: .thisWeek, now: now, calendar: calendar), 1_000)
+        XCTAssertEqual(
+            UsageAggregator.averageBytesPerHour(600, for: .today, now: date("2024-03-13T00:30:00Z"), calendar: calendar),
+            1_200
+        )
+        XCTAssertNil(UsageAggregator.averageBytesPerHour(0, for: .today, now: date("2024-03-13T00:00:00Z"), calendar: calendar))
+    }
+
     func testAllCalendarPeriodsHaveSelectableTitles() {
         XCTAssertEqual(
             UsagePeriod.allCases.map(\.title),
@@ -172,6 +184,62 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertEqual(points[10].summary, UsageSummary(downloadedBytes: 100, uploadedBytes: 10))
         XCTAssertEqual(points[11].summary, UsageSummary(downloadedBytes: 20, uploadedBytes: 2))
         XCTAssertEqual(points[23].summary, UsageSummary())
+    }
+
+    func testShortcutsResolveAndOnlyCurrentRangesRollForward() {
+        let now = date("2024-03-31T12:00:00Z")
+        let tomorrow = date("2024-04-01T01:00:00Z")
+        for preset in UsagePeriod.allCases {
+            let selection = UsageSelection(preset: preset, now: now, calendar: calendar)
+            let expected = UsageAggregator.range(for: preset, now: now, calendar: calendar)
+            XCTAssertEqual(selection.interval(at: now, calendar: calendar), expected)
+            let current = [.today, .thisWeek, .thisMonth].contains(preset)
+            XCTAssertEqual(selection.followsCurrent, current)
+            XCTAssertEqual(selection.interval(at: tomorrow, calendar: calendar),
+                           current ? UsageAggregator.range(for: preset, now: tomorrow, calendar: calendar) : expected)
+        }
+    }
+
+    func testMonthStepsAcrossLeapDayAndCannotAdvancePastCurrent() {
+        let now = date("2024-03-31T12:00:00Z")
+        let march = UsageSelection(.month)
+        let february = march.stepping(by: -1, now: now, calendar: calendar)
+        let interval = february.interval(at: now, calendar: calendar)
+        XCTAssertEqual(interval.start, date("2024-02-01T00:00:00Z"))
+        XCTAssertEqual(interval.duration, 29 * 86400)
+        XCTAssertEqual(february.stepping(by: 1, now: now, calendar: calendar), march)
+        XCTAssertEqual(march.stepping(by: 1, now: now, calendar: calendar), march)
+    }
+
+    func testWeekStartAndLocalDateSurviveTimeZoneChange() {
+        let now = date("2024-03-31T12:00:00Z")
+        let anchor = date("2024-03-13T01:00:00Z")
+        let week = UsageSelection(.week, date: anchor, now: now, calendar: calendar)
+        XCTAssertEqual(week.interval(at: now, calendar: calendar).start, date("2024-03-11T00:00:00Z"))
+        var western = calendar
+        western.firstWeekday = 1
+        western.timeZone = TimeZone(identifier: "America/New_York")!
+        XCTAssertEqual(week.interval(at: now, calendar: western).start, date("2024-03-10T05:00:00Z"))
+        let day = UsageSelection(.day, date: anchor, now: now, calendar: calendar)
+        XCTAssertEqual(day.interval(at: now, calendar: western).start, date("2024-03-13T04:00:00Z"))
+    }
+
+    func testDaylightSavingAndExclusiveEndAcrossBothTransitions() {
+        var local = calendar
+        local.timeZone = TimeZone(identifier: "America/New_York")!
+        let now = date("2024-12-01T10:00:00Z")
+        for (timestamp, hours) in [("2024-03-10T12:00:00Z", 23), ("2024-11-03T12:00:00Z", 25)] {
+            let day = UsageSelection(.day, date: date(timestamp), now: now, calendar: local)
+            let interval = day.interval(at: now, calendar: local)
+            let next = day.stepping(by: 1, now: now, calendar: local).interval(at: now, calendar: local)
+            XCTAssertEqual(next.start, interval.end)
+            let bucket = UsageBucket(networkIdentifier: "a", startedAt: interval.end, downloadedBytes: 77)
+            XCTAssertEqual(UsageAggregator.summarize(buckets: [bucket], in: interval).totalBytes, 0)
+            XCTAssertEqual(UsageAggregator.summarize(buckets: [bucket], in: next).totalBytes, 77)
+            XCTAssertTrue(UsageAggregator.chartPoints(from: [bucket], in: interval, granularity: .hourly, calendar: local).isEmpty)
+            let points = UsageAggregator.hourlyChartPoints(from: [], in: interval, calendar: local)
+            XCTAssertEqual(Set(points.map(\.date)).count, hours)
+        }
     }
 
     private func date(_ value: String) -> Date {

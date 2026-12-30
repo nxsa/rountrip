@@ -4,6 +4,9 @@ import SwiftUI
 struct RoundtripApp: App {
     @StateObject private var state = AppState()
     @StateObject private var navigation = MainNavigation()
+    @State private var settingsWindow = SettingsWindowController()
+    @AppStorage(RoundtripTextSize.preferenceKey) private var textSize = RoundtripTextSize.standard
+    @AppStorage(MenuBarMode.preferenceKey) private var menuBarMode = MenuBarMode.dailyTotal
 
     init() {
         RoundtripDiagnostics.app.info("Roundtrip app launched")
@@ -11,22 +14,25 @@ struct RoundtripApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarView(state: state)
+            MenuBarView(state: state, onSettings: showSettings)
+                .environment(\.roundtripTextSize, textSize)
         } label: {
-            MenuBarExtraLabel(state: state)
+            MenuBarExtraLabel(state: state, mode: menuBarMode)
         }
         .menuBarExtraStyle(.window)
 
-        WindowGroup("Roundtrip", id: "main") {
-            ContentView(state: state, navigation: navigation)
+        Window("Roundtrip", id: "main") {
+            ContentView(state: state, navigation: navigation, onSettings: showSettings)
+                .environment(\.roundtripTextSize, textSize)
         }
+        .windowToolbarStyle(.unified(showsTitle: true))
         .defaultSize(width: 820, height: 560)
         .commands {
-            RoundtripCommands(state: state, navigation: navigation)
+            RoundtripCommands(state: state, navigation: navigation, onSettings: showSettings)
         }
+    }
 
-        Settings {
-            SettingsView()
-        }
+    private func showSettings() {
+        settingsWindow.showSettings(for: state)
     }
 }

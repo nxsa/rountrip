@@ -1,382 +1,149 @@
-import AppKit
 import RoundtripCore
 import SwiftUI
 
 struct OverviewView: View {
     @ObservedObject var state: AppState
     @ObservedObject var navigation: MainNavigation
-    @State private var selectedChartPoint: UsageChartPoint?
-
-    private let calendar = Calendar.autoupdatingCurrent
+    let onViewAll: () -> Void
+    @State private var selectedChartDate: Date?
 
     var body: some View {
-        HStack(spacing: 0) {
-            DashboardSidebar(
-                selected: navigation.sidebarSelection,
-                onSelect: navigation.show,
-                onSettings: openSettingsWindow
-            )
-            Rectangle()
-                .fill(RoundtripPalette.separator)
-                .frame(width: 1)
-            content
-        }
-        .frame(minWidth: 820, minHeight: 560)
-        .background(RoundtripPalette.content)
-        .onAppear {
-            state.refresh()
-        }
-    }
-
-    private var content: some View {
-        VStack(spacing: 0) {
-            switch navigation.route {
-            case .overview:
-                toolbar
-                Rectangle()
-                    .fill(RoundtripPalette.separator)
-                    .frame(height: 1)
-                overviewBody
-            case .networks:
-                NetworksListView(state: state) { _ in
-                    navigation.openDetail(from: .networks)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    UsageStorageNotice(storage: state.status.storage, onRetry: state.refresh)
+                    if state.status.overviewUsageAvailable && (state.status.selectedSummary.totalBytes > 0 || state.status.selectedChange != nil) {
+                        metrics
+                        UsageBarChart(
+                            points: state.status.selectedChartPoints,
+                            granularity: state.status.selectedPeriod.unit.granularity,
+                            selectedDate: $selectedChartDate,
+                            plotHeight: UsageBarChart.dashboardHeight(in: geometry.size)
+                        )
+                        if !state.status.networks.isEmpty { networkBreakdown }
+                    } else {
+                        emptyState
+                    }
                 }
-            case .detail:
-                NetworkDetailView(state: state) {
-                    navigation.back()
-                }
+                .noticeTransition(state.status.storage.needsAttention)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+        .dashboardTitle("Overview", subtitle: state.status.lastSampleDate == nil ? "Checking connection…" : state.status.statusText)
+        .usageToolbar(selected: state.status.selectedPeriod, status: state.status, onSelect: state.selectRange)
+        .onChange(of: state.status.selectedPeriod) { _ in selectedChartDate = nil }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if state.status.storage == .liveOnly && state.status.selectedPeriod != .today {
+            Button("Show Today") { state.selectPeriod(.today) }
+        } else if case .stale = state.status.storage {
+            // The storage notice already explains the failure and offers Retry.
+            EmptyView()
+        } else if let activity = state.status.latestActivity {
+            UsageEmptyState(title: "No usage in this period", message: "Jump to the most recent day with recorded traffic.",
+                            activity: activity, onSelect: state.selectRange)
+        } else if state.status.lastSampleDate == nil {
+            UsageEmptyState(title: "Waiting for a network sample", message: "Usage will appear when Roundtrip detects traffic.")
+        } else {
+            UsageEmptyState(title: "No usage recorded yet", message: state.status.connection == nil
+                            ? "Connect to a network to start recording usage."
+                            : "Usage will appear as this Mac sends or receives data.")
         }
     }
 
-    private var toolbar: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Overview")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(RoundtripPalette.textPrimary)
-                Text(state.status.statusText)
-                    .font(.system(size: 12))
-                    .foregroundStyle(RoundtripPalette.textSecondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            RangeSelector(selected: state.status.selectedPeriod) { period in
-                selectedChartPoint = nil
-                withAnimation(.easeOut(duration: 0.15)) {
-                    state.selectPeriod(period)
-                }
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 64)
-    }
-
-    private var overviewBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                metricsRow
-                usageChart
-                networkBreakdown
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var metricsRow: some View {
-        HStack(spacing: 0) {
-            DashboardMetric(
-                title: "Total usage",
-                icon: "gauge",
-                value: state.status.selectedSummary.totalBytes,
-                iconColor: RoundtripPalette.textSecondary,
-                emphasized: true
-            )
-            DashboardMetricDivider()
-            DashboardMetric(
-                title: "Download",
-                icon: "arrow.down",
-                value: state.status.selectedSummary.downloadedBytes,
-                iconColor: RoundtripPalette.accent
-            )
-            DashboardMetricDivider()
-            DashboardMetric(
-                title: "Upload",
-                icon: "arrow.up",
-                value: state.status.selectedSummary.uploadedBytes,
-                iconColor: RoundtripPalette.green
-            )
-            DashboardMetricDivider()
-            DashboardMetric(
-                title: "Avg / hour",
-                icon: "activity",
-                value: averagePerHour,
-                iconColor: RoundtripPalette.textSecondary
+    private var metrics: some View {
+        let average = state.status.selectedInterval.flatMap {
+            UsageAggregator.averageBytesPerHour(
+                state.status.selectedSummary.totalBytes, in: $0,
+                now: state.status.storage.lastUpdated ?? state.status.lastSampleDate ?? Date()
             )
         }
-    }
-
-    private var averagePerHour: UInt64 {
-        let interval = UsageAggregator.range(
-            for: state.status.selectedPeriod,
-            now: Date(),
-            calendar: calendar
-        )
-        let hours = max(1, Int(interval.duration / 3600))
-        return state.status.selectedSummary.totalBytes / UInt64(hours)
-    }
-
-    private var usageChart: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text("Usage \(state.status.selectedPeriod.shortTitle.lowercased())")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(RoundtripPalette.textPrimary)
-                Spacer(minLength: 0)
-                legendItem("Download", color: RoundtripPalette.chartBar)
-                legendItem("Upload", color: RoundtripPalette.green)
-            }
-            .frame(height: 16)
-            chartBars
-                .frame(height: 140)
-            chartAxis
-                .frame(height: 12)
-        }
-    }
-
-    private func legendItem(_ label: String, color: Color) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(RoundtripPalette.textSecondary)
-        }
-    }
-
-    private var chartBars: some View {
-        UsageBarChart(
-            points: state.status.selectedChartPoints,
-            label: chartDateLabel(for:),
-            selectedPoint: $selectedChartPoint,
-            highlightBusiest: false,
-            topPadding: 8
+        return DashboardMetrics(
+            summary: state.status.selectedSummary,
+            fourth: DashboardMetric(title: "Avg. per hour", icon: "waveform", value: average,
+                                    helpText: "Average usage per elapsed hour in the selected period."),
+            change: state.status.selectedChange,
+            period: state.status.selectedPeriod
         )
     }
-
-    private func chartDateLabel(for date: Date) -> String {
-        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
-        switch granularity {
-        case .hourly:
-            return Self.hourFormatter.string(from: date)
-        case .daily:
-            return chartIsDense
-                ? Self.monthDayFormatter.string(from: date)
-                : Self.dayFormatter.string(from: date)
-        case .weekly:
-            return Self.monthDayFormatter.string(from: date)
-        }
-    }
-
-    private var chartAxis: some View {
-        let labels = chartAxisLabels
-        return HStack(spacing: 0) {
-            ForEach(labels, id: \.self) { label in
-                Text(label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(RoundtripPalette.textTertiary)
-                    .frame(
-                        maxWidth: .infinity,
-                        alignment: label == labels.first
-                            ? .leading
-                            : label == labels.last ? .trailing : .center
-                    )
-            }
-        }
-    }
-
-    private var chartAxisLabels: [String] {
-        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
-        let dates = chartLabelDates
-
-        switch granularity {
-        case .hourly:
-            return dates.enumerated().map { index, date in
-                index == dates.count - 1 ? "Now" : Self.hourFormatter.string(from: date)
-            }
-        case .daily:
-            return dates.map {
-                chartIsDense ? Self.monthDayFormatter.string(from: $0) : Self.dayFormatter.string(from: $0)
-            }
-        case .weekly:
-            return dates.map { Self.monthDayFormatter.string(from: $0) }
-        }
-    }
-
-    private var chartIsDense: Bool {
-        let dataPoints = state.status.selectedChartPoints
-        return (dataPoints.isEmpty ? chartSlotDates.count : dataPoints.count) > 7
-    }
-
-    private var chartLabelDates: [Date] {
-        let points = state.status.selectedChartPoints
-        let dates = points.isEmpty ? chartSlotDates : points.map(\.date)
-        return Self.downsample(dates)
-    }
-
-    private var chartSlotDates: [Date] {
-        let granularity = UsageAggregator.overviewChartGranularity(for: state.status.selectedPeriod)
-        let interval = UsageAggregator.range(
-            for: state.status.selectedPeriod,
-            now: Date(),
-            calendar: calendar
-        )
-        let component: Calendar.Component
-        switch granularity {
-        case .hourly: component = .hour
-        case .daily: component = .day
-        case .weekly: component = .weekOfYear
-        }
-
-        var dates: [Date] = []
-        var cursor = interval.start
-        while cursor < interval.end {
-            dates.append(cursor)
-            guard let next = calendar.date(byAdding: component, value: 1, to: cursor), next > cursor else {
-                break
-            }
-            cursor = next
-        }
-        return dates
-    }
-
-    private static func downsample(_ dates: [Date]) -> [Date] {
-        guard dates.count > 7 else { return dates }
-        return (0..<7).map { index in
-            dates[min(dates.count - 1, Int((Double(index) * Double(dates.count - 1)) / 6.0))]
-        }
-    }
-
-    private static let hourFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h a"
-        return formatter
-    }()
-
-    private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE"
-        return formatter
-    }()
-
-    private static let monthDayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter
-    }()
 
     private var networkBreakdown: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("By network")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(RoundtripPalette.textPrimary)
-            networkTable
-        }
-    }
-
-    private var networkTable: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(networkRows.enumerated()), id: \.element.id) { index, usage in
-                if index > 0 {
-                    Rectangle()
-                        .fill(RoundtripPalette.separator)
-                        .frame(height: 1)
+        LazyVStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("By network").roundtripFont(.subheadline, weight: .semibold).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("View All Networks", action: onViewAll).buttonStyle(.link)
+            }
+            ForEach(state.status.networks) { usage in
+                NetworkShareRow(usage: usage, total: state.status.selectedSummary.totalBytes,
+                                current: usage.id == state.status.connection?.id) {
+                    state.selectNetwork(usage.connection, period: state.status.selectedPeriod)
+                    navigation.openDetail(animated: !RoundtripMotion.keyboardEvent)
                 }
-                networkRow(usage: usage, isHighlighted: index == 0 && !state.status.networks.isEmpty)
             }
         }
     }
+}
 
-    private var networkRows: [NetworkUsage] {
-        if !state.status.networks.isEmpty {
-            return state.status.networks.sorted { $0.summary.totalBytes > $1.summary.totalBytes }
-        }
-        if let connection = state.status.connection {
-            return [
-                NetworkUsage(
-                    connection: connection,
-                    summary: UsageSummary(
-                        downloadedBytes: state.status.currentSession?.downloadedBytes ?? 0,
-                        uploadedBytes: state.status.currentSession?.uploadedBytes ?? 0
-                    )
-                )
-            ]
-        }
-        return []
-    }
+private struct NetworkShareRow: View {
+    let usage: NetworkUsage
+    let total: UInt64
+    let current: Bool
+    let open: () -> Void
+    @Environment(\.roundtripTextSize) private var textSize
+    @Environment(\.dateChange) private var change
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var hovered = false
+    @FocusState private var focused: Bool
 
-    private func networkRow(usage: NetworkUsage, isHighlighted: Bool) -> some View {
-        Button {
-            state.selectNetwork(usage.connection)
-            navigation.openDetail(from: .overview)
-        } label: {
-            HStack(spacing: 16) {
-                HStack(spacing: 8) {
-                    Image(systemName: "wifi")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(
-                            isHighlighted
-                                ? RoundtripPalette.green
-                                : RoundtripPalette.textTertiary.opacity(0.7)
-                        )
-                    Text(usage.connection.displayName)
-                        .font(.system(size: 13, weight: isHighlighted ? .semibold : .regular))
-                        .foregroundStyle(RoundtripPalette.textPrimary)
+    var body: some View {
+        let share = UsageAggregator.share(usage.summary.totalBytes, of: total)
+        let percent = share.map { value in
+            if value > 0 && value < 0.001 { return "<0.1%" }
+            if value < 1 && value > 0.999 { return ">99.9%" }
+            return value.formatted(.percent.precision(.fractionLength(0...1)))
+        } ?? "—"
+        let connection = usage.connection
+        let amount = UsagePlot.bytes(usage.summary.totalBytes)
+        Button(action: open) {
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    Image(systemName: connection.icon.symbol)
+                        .foregroundStyle(current ? RoundtripPalette.green : RoundtripPalette.textSecondary)
+                        .frame(width: 16)
+                    Text(connection.displayName).roundtripFont(.subheadline, weight: current ? .semibold : .regular)
                         .lineLimit(1)
                 }
-                .frame(width: 170, alignment: .leading)
-
-                Spacer(minLength: 0)
-
-                networkBar(usage: usage)
-                    .frame(width: 280, height: 5)
-
-                Text(UsageByteFormatter.string(from: usage.summary.totalBytes))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(RoundtripPalette.textSecondary)
-                    .monospacedDigit()
-                    .frame(width: 74, alignment: .trailing)
+                .frame(width: 165, alignment: .leading)
+                GeometryReader { proxy in
+                    Capsule().fill(RoundtripPalette.control)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(RoundtripPalette.chartBarMuted)
+                                .frame(width: proxy.size.width * (share ?? 0))
+                                .animation(reduced ? nil : RoundtripMotion.period, value: change.revision)
+                        }
+                }
+                .frame(height: 8)
+                Text(percent).foregroundStyle(.secondary).frame(width: 56 * textSize.scale, alignment: .trailing)
+                Text(amount).fontWeight(.medium).frame(width: 92 * textSize.scale, alignment: .trailing)
+                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.secondary)
+                    .opacity(hovered || focused ? 1 : 0)
+                    .animation(reduced ? nil : RoundtripMotion.hover, value: hovered)
             }
-            .frame(height: 34)
+            .roundtripFont(.callout)
+            .monospacedDigit()
+            .padding(.horizontal, 6)
+            .frame(minHeight: 36)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-
-    private func networkBar(usage: NetworkUsage) -> some View {
-        GeometryReader { geometry in
-            let maximum = max(networkRows.map(\.summary.totalBytes).max() ?? 1, 1)
-            let fraction = CGFloat(usage.summary.totalBytes) / CGFloat(maximum)
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(RoundtripPalette.control)
-                Capsule()
-                    .fill(fraction >= 1 ? RoundtripPalette.chartBar : RoundtripPalette.chartBarDim)
-                    .frame(width: geometry.size.width * fraction)
-            }
-        }
-    }
-
-    private func openSettingsWindow() {
-        let selectors = ["showSettingsWindow:", "showPreferencesWindow:"]
-        for name in selectors {
-            let selector = NSSelectorFromString(name)
-            if NSApp.responds(to: selector) {
-                NSApp.sendAction(selector, to: nil, from: nil)
-                return
-            }
-        }
+        .buttonStyle(FeedbackButtonStyle())
+        .focused($focused)
+        .onHover { hovered = $0 }
+        .help("\(connection.displayName) · \(connection.icon.label) · Open Details")
+        .accessibilityLabel(connection.displayName)
+        .accessibilityValue("\(amount), \(percent) of total usage")
+        .accessibilityHint("Open network details")
     }
 }

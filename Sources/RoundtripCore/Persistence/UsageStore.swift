@@ -11,11 +11,31 @@ public final class UsageStore {
             .appendingPathComponent("roundtrip.sqlite")
     }
 
+    public let databaseURL: URL
     private let database: SQLiteDatabase
+    private var lastObservation: (session: UUID, date: Date)?
 
     public init(databaseURL: URL) throws {
+        self.databaseURL = databaseURL
         database = try SQLiteDatabase(url: databaseURL)
         try migrate()
+    }
+
+    public struct StorageInfo {
+        public let earliestUsage: Date?
+        public let networkCount: Int64
+        public let fileSize: Int?
+    }
+
+    public func storageInfo() throws -> StorageInfo {
+        var first: Date?
+        var count: Int64 = 0
+        try database.query("SELECT started_at FROM usage_buckets ORDER BY started_at LIMIT 1") {
+            first = Date(timeIntervalSince1970: $0.real(at: 0))
+        }
+        try database.query("SELECT COUNT(*) FROM networks") { count = $0.integer(at: 0) }
+        let size = try? databaseURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        return StorageInfo(earliestUsage: first, networkCount: count, fileSize: size)
     }
 
     public func record(
@@ -31,6 +51,13 @@ public final class UsageStore {
             if let activeSession = event.activeSession {
                 try save(session: activeSession, observedAt: observedAt)
 
+                // Only adjacent, valid samples establish coverage. Two missed 15-second
+                // ticks, a restart, a session change or a counter reset break the span.
+                if let last = lastObservation, last.session == activeSession.id,
+                   !event.resetBaseline, !event.startedNewSession, observedAt > last.date,
+                   observedAt.timeIntervalSince(last.date) <= UsageAccountingEngine.maximumSampleGap {
+                    try extendCoverage(from: last.date, to: observedAt, session: activeSession)
+                }
                 if event.delta != .zero {
                     try upsertBucket(
                         networkIdentifier: activeSession.connection.identifier,
@@ -40,6 +67,50 @@ public final class UsageStore {
                 }
             }
         }
+        lastObservation = event.activeSession.map { ($0.id, observedAt) }
+    }
+
+    private func extendCoverage(from start: Date, to end: Date, session: UsageSession) throws {
+        let id = SQLiteValue.text(session.id.uuidString)
+        let from = SQLiteValue.real(start.timeIntervalSince1970)
+        let to = SQLiteValue.real(end.timeIntervalSince1970)
+        let extended = try database.execute("""
+            UPDATE usage_coverage SET ended_at = ? WHERE session_id = ? AND ended_at = ?
+            """, values: [to, id, from])
+        guard extended == 0 else { return }
+        try database.execute("""
+            INSERT INTO usage_coverage(session_id, network_id, started_at, ended_at)
+            VALUES (?, ?, ?, ?)
+            """, values: [id, .text(session.connection.id), from, to])
+    }
+
+    public func latestActivity(through date: Date, networkIdentifier: String? = nil) throws -> Date? {
+        var result: Date?
+        var values: [SQLiteValue] = [.real(date.timeIntervalSince1970)]
+        if let networkIdentifier { values.append(.text(networkIdentifier)) }
+        try database.query("""
+            SELECT started_at FROM usage_buckets WHERE started_at <= ?
+            \(networkIdentifier == nil ? "" : "AND network_id = ?")
+            ORDER BY started_at DESC LIMIT 1
+            """, values: values) { result = Date(timeIntervalSince1970: $0.real(at: 0)) }
+        return result
+    }
+
+    public func relativeChange(_ comparison: UsageComparison, networkIdentifier: String? = nil) throws -> Double? {
+        for interval in [comparison.previous, comparison.current] {
+            var covered = false
+            var values: [SQLiteValue] = [.real(interval.start.timeIntervalSince1970), .real(interval.end.timeIntervalSince1970)]
+            if let networkIdentifier { values.append(.text(networkIdentifier)) }
+            try database.query("""
+                SELECT 1 FROM usage_coverage WHERE started_at <= ? AND ended_at >= ?
+                \(networkIdentifier == nil ? "" : "AND network_id = ?") LIMIT 1
+                """, values: values) { _ in covered = true }
+            guard covered else { return nil }
+        }
+        let prior = try summary(in: comparison.previous, networkIdentifier: networkIdentifier).totalBytes
+        guard prior > 0 else { return nil }
+        let current = try summary(in: comparison.current, networkIdentifier: networkIdentifier).totalBytes
+        return Double(current) / Double(prior) - 1
     }
 
     @discardableResult
@@ -86,6 +157,47 @@ public final class UsageStore {
             hasUsage = row.integer(at: 0) != 0
         }
         return hasUsage
+    }
+
+    /// Aggregate sessions separately so joining many buckets cannot multiply a session count.
+    public func networkHistory(in interval: DateInterval) throws -> [(usage: NetworkUsage, sessions: Int, lastSeen: Date)] {
+        let sql = """
+        WITH traffic AS (
+            SELECT network_id, SUM(downloaded_bytes) AS down, SUM(uploaded_bytes) AS up
+            FROM usage_buckets WHERE started_at >= ? AND started_at < ? GROUP BY network_id
+        ), visits AS (
+            SELECT network_id, COUNT(*) AS count
+            FROM sessions WHERE started_at < ? AND (ended_at IS NULL OR ended_at > ?) GROUP BY network_id
+        )
+        SELECT n.id, n.display_name, n.interface_name, n.last_seen,
+               COALESCE(t.down, 0), COALESCE(t.up, 0), COALESCE(v.count, 0)
+        FROM networks n
+        LEFT JOIN traffic t ON t.network_id = n.id
+        LEFT JOIN visits v ON v.network_id = n.id
+        WHERE t.network_id IS NOT NULL OR v.network_id IS NOT NULL
+        """
+        let start = SQLiteValue.real(interval.start.timeIntervalSince1970)
+        let end = SQLiteValue.real(interval.end.timeIntervalSince1970)
+        var rows: [(NetworkUsage, Int, Date)] = []
+        try database.query(sql, values: [start, end, end, start]) { row in
+            guard let id = row.text(at: 0), let name = row.text(at: 1), let interface = row.text(at: 2) else { return }
+            let usage = NetworkUsage(
+                connection: NetworkConnection(identifier: id, displayName: name, interfaceName: interface),
+                summary: UsageSummary(downloadedBytes: UInt64(max(0, row.integer(at: 4))),
+                                      uploadedBytes: UInt64(max(0, row.integer(at: 5))))
+            )
+            rows.append((usage, Int(row.integer(at: 6)), Date(timeIntervalSince1970: row.real(at: 3))))
+        }
+        return rows
+    }
+
+    public func networkLastSeenDates() throws -> [String: Date] {
+        var dates: [String: Date] = [:]
+        try database.query("SELECT id, last_seen FROM networks") { row in
+            guard let identifier = row.text(at: 0) else { return }
+            dates[identifier] = Date(timeIntervalSince1970: row.real(at: 1))
+        }
+        return dates
     }
 
     public func networkUsages(in interval: DateInterval) throws -> [NetworkUsage] {
@@ -193,17 +305,18 @@ public final class UsageStore {
         )
     }
 
-    public func sessions() throws -> [UsageSession] {
+    public func sessions(networkIdentifier: String? = nil) throws -> [UsageSession] {
         let sql = """
         SELECT s.id, n.id, n.display_name, n.interface_name,
                s.started_at, s.ended_at, s.downloaded_bytes, s.uploaded_bytes
         FROM sessions s
         JOIN networks n ON n.id = s.network_id
+        \(networkIdentifier == nil ? "" : "WHERE s.network_id = ?")
         ORDER BY s.started_at ASC
         """
         var sessions: [UsageSession] = []
 
-        try database.query(sql) { row in
+        try database.query(sql, values: networkIdentifier.map { [.text($0)] } ?? []) { row in
             guard let idString = row.text(at: 0),
                   let id = UUID(uuidString: idString),
                   let identifier = row.text(at: 1),
@@ -228,22 +341,27 @@ public final class UsageStore {
 
     public func clearHistory() throws {
         try database.transaction {
+            try database.execute("DELETE FROM usage_coverage")
             try database.execute("DELETE FROM usage_buckets")
             try database.execute("DELETE FROM sessions")
             try database.execute("DELETE FROM networks")
         }
+        lastObservation = nil
     }
 
     /// Removes usage buckets for one calendar interval while preserving all older history.
     /// Session rows remain intact so an active connection can continue across the reset.
     public func clearUsage(in interval: DateInterval) throws {
-        try database.execute(
-            "DELETE FROM usage_buckets WHERE started_at >= ? AND started_at < ?",
-            values: [
-                .real(interval.start.timeIntervalSince1970),
-                .real(interval.end.timeIntervalSince1970)
-            ]
-        )
+        let start = SQLiteValue.real(interval.start.timeIntervalSince1970)
+        let end = SQLiteValue.real(interval.end.timeIntervalSince1970)
+        try database.transaction {
+            try database.execute("DELETE FROM usage_buckets WHERE started_at >= ? AND started_at < ?", values: [start, end])
+            // Retain proof for earlier days when a session crossed midnight.
+            try database.execute("UPDATE usage_coverage SET ended_at = ? WHERE started_at < ? AND ended_at > ?",
+                                 values: [start, start, start])
+            try database.execute("DELETE FROM usage_coverage WHERE started_at >= ? AND started_at < ?", values: [start, end])
+        }
+        lastObservation = nil
     }
 
     private func migrate() throws {
@@ -254,7 +372,25 @@ public final class UsageStore {
             currentVersion = Int(row.integer(at: 0))
         }
 
-        guard currentVersion < 1 else { return }
+        if currentVersion < 1 { try createInitialSchema() }
+        if currentVersion < 2 {
+            try database.transaction {
+                try database.execute("""
+                    CREATE TABLE usage_coverage (
+                        session_id TEXT NOT NULL,
+                        network_id TEXT NOT NULL REFERENCES networks(id),
+                        started_at REAL NOT NULL,
+                        ended_at REAL NOT NULL
+                    )
+                    """)
+                try database.execute("CREATE INDEX coverage_session_end ON usage_coverage(session_id, ended_at)")
+                try database.execute("CREATE INDEX coverage_end ON usage_coverage(ended_at)")
+                try database.execute("INSERT INTO schema_migrations(version) VALUES (2)")
+            }
+        }
+    }
+
+    private func createInitialSchema() throws {
 
         try database.transaction {
             try database.execute("""

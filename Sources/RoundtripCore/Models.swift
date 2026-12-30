@@ -153,7 +153,11 @@ public struct UsageChartPoint: Equatable, Identifiable, Sendable {
     public let date: Date
     public let summary: UsageSummary
 
-    public init(date: Date, summary: UsageSummary) {
+    /// A missing bucket carries no evidence of measured zero traffic.
+    public let hasMeasurement: Bool
+
+    public init(date: Date, summary: UsageSummary, hasMeasurement: Bool = true) {
+        self.hasMeasurement = hasMeasurement
         self.date = date
         self.summary = summary
     }

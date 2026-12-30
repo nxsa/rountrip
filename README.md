@@ -8,7 +8,7 @@ It has no account, cloud sync, or analytics service. Usage data is stored locall
 
 The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented. Roundtrip runs as a menu-bar-only accessory app and does not appear in the Dock.
 
-The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. Day boundaries use the system’s autoupdating calendar, and the live network provider stores Wi-Fi usage under the SSID when macOS location permission is available. The live app bundle builds and launches successfully.
+The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. Day boundaries use the system’s autoupdating calendar, and the live network provider stores Wi-Fi usage under the SSID when macOS location permission is available.
 
 ## Requirements
 
@@ -17,7 +17,11 @@ The accounting and persistence paths are verified by the test suite. All six cal
 
 On first launch, allow Roundtrip’s location permission prompt. macOS requires this permission for CoreWLAN to provide the connected Wi-Fi SSID. Without it, Roundtrip safely falls back to an interface-level identity such as “Wi-Fi (SSID unavailable)”.
 
-Roundtrip stores minute-level usage buckets and sessions locally in SQLite with no automatic retention limit. Previous periods remain available until you explicitly clear them. The menu bar popover includes **Reset Today**, which removes only the current local-calendar day’s usage buckets and preserves older periods.
+Roundtrip stores minute-level usage buckets and sessions locally in SQLite with no automatic retention limit. **Clear History** in Settings → Data deletes all saved usage, sessions, and networks. **Reset Today** in the menu bar popover removes only the current local-calendar day’s usage buckets and preserves older periods.
+
+Choose **Settings → Appearance → Menu bar display** or **More actions → Menu bar display** in the popover to show the daily total (default), download rate, upload rate, combined rate, or just the icon. Rates show bytes per second between samples. A dash means Roundtrip is waiting for a valid measurement. The popover always shows today’s usage across all networks when available.
+
+Choose **Large** under Settings → Appearance → Text size to make the dashboard and menu bar popover easier to read.
 
 ## Build and test
 
@@ -25,8 +29,10 @@ From the repository root:
 
 ```sh
 swift test
-swift build
+swift build --build-system native --scratch-path .build/app
 ```
+
+For Liquid Glass, use Xcode 26 or later. The deployment target stays at macOS 13. The default Swift 6.4 builder on the development Mac recorded SDK 13 in the executable even with the macOS 27 SDK selected. The launch script uses SwiftPM’s native builder and checks the linked SDK before replacing the existing app. This builder is deprecated, so revisit the workaround when updating Swift.
 
 To build the app bundle and launch it:
 

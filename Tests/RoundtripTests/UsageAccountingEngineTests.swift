@@ -73,6 +73,59 @@ final class UsageAccountingEngineTests: XCTestCase {
         XCTAssertEqual(reconnect.delta, .zero)
     }
 
+    func testRatesUseActualElapsedTimeAcrossIntervalChanges() {
+        var engine = UsageAccountingEngine()
+        _ = engine.process(sample(at: 0, connection: connectionA, received: 0, sent: 0))
+        XCTAssertNil(engine.rate)
+        for time in [5.0, 15, 30, 37.5] {
+            _ = engine.process(sample(at: time, connection: connectionA, received: UInt64(time * 120), sent: UInt64(time * 20)))
+            XCTAssertEqual(engine.rate?.download, 120)
+            XCTAssertEqual(engine.rate?.upload, 20)
+            XCTAssertEqual(engine.rate?.combined, 140)
+        }
+        _ = engine.process(sample(at: 42.5, connection: connectionA, received: 4500, sent: 750))
+        XCTAssertEqual(engine.rate?.combined, 0)
+    }
+
+    func testRateRejectsSleepGapsAndInvalidTimestampsWithoutLosingTraffic() {
+        var engine = UsageAccountingEngine()
+        _ = engine.process(sample(at: 0, connection: connectionA, received: 100, sent: 0))
+        _ = engine.process(sample(at: 5, connection: connectionA, received: 150, sent: 0))
+        XCTAssertEqual(engine.rate?.download, 10)
+        let delayed = engine.process(sample(at: 600, connection: connectionA, received: 850, sent: 0))
+        XCTAssertNil(engine.rate)
+        XCTAssertEqual(delayed.delta.receivedBytes, 700)
+        _ = engine.process(sample(at: 610, connection: connectionA, received: 870, sent: 0))
+        XCTAssertEqual(engine.rate?.download, 2)
+        _ = engine.process(sample(at: 610, connection: connectionA, received: 880, sent: 0))
+        XCTAssertNil(engine.rate)
+        _ = engine.process(sample(at: 609, connection: connectionA, received: 890, sent: 0))
+        XCTAssertNil(engine.rate)
+    }
+
+    func testRateNeedsFreshSamplesAfterSwitchResetAndWake() {
+        var engine = UsageAccountingEngine()
+        _ = engine.process(sample(at: 0, connection: connectionA, received: 1, sent: 10))
+        _ = engine.process(sample(at: 5, connection: connectionA, received: 101, sent: 10))
+        XCTAssertEqual(engine.rate?.combined, 20)
+        _ = engine.process(sample(at: 10, connection: connectionB, received: 1000000, sent: 42))
+        XCTAssertNil(engine.rate)
+        _ = engine.process(sample(at: 15, connection: connectionB, received: 1000025, sent: 42))
+        XCTAssertEqual(engine.rate?.combined, 5)
+        _ = engine.process(sample(at: 20, connection: connectionB, received: 12, sent: 2))
+        XCTAssertNil(engine.rate)
+        _ = engine.process(sample(at: 25, connection: connectionB, received: 17, sent: 2))
+        XCTAssertEqual(engine.rate?.combined, 1)
+        _ = engine.process(NetworkSample(date: Date(timeIntervalSince1970: 26), connection: nil, counters: nil))
+        XCTAssertNil(engine.rate)
+        _ = engine.process(sample(at: 400, connection: connectionB, received: 2000000, sent: 500))
+        XCTAssertNil(engine.rate)
+        _ = engine.process(sample(at: 410, connection: connectionB, received: 2000010, sent: 530))
+        XCTAssertEqual(engine.rate?.combined, 4)
+        _ = engine.process(NetworkSample(date: Date(timeIntervalSince1970: 415), connection: connectionB, counters: nil))
+        XCTAssertNil(engine.rate)
+    }
+
     private func sample(
         at seconds: TimeInterval,
         connection: NetworkConnection,

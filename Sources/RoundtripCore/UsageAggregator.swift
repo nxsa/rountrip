@@ -69,13 +69,29 @@ public enum UsageAggregator {
         calendar.dateInterval(of: .minute, for: date)?.start ?? date
     }
 
+    public static func averageBytesPerHour(
+        _ bytes: UInt64,
+        for period: UsagePeriod,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> UInt64? {
+        averageBytesPerHour(bytes, in: range(for: period, now: now, calendar: calendar), now: now)
+    }
+
+    public static func averageBytesPerHour(_ bytes: UInt64, in interval: DateInterval, now: Date) -> UInt64? {
+        let elapsed = min(interval.end, now).timeIntervalSince(interval.start)
+        guard elapsed > 0 else { return nil }
+        let rate = Double(bytes) / (elapsed / 3_600)
+        return rate >= Double(UInt64.max) ? UInt64.max : UInt64(rate)
+    }
+
     public static func summarize(
         buckets: [UsageBucket],
         in interval: DateInterval,
         networkIdentifier: String? = nil
     ) -> UsageSummary {
         buckets.reduce(into: UsageSummary()) { summary, bucket in
-            guard interval.contains(bucket.startedAt),
+            guard bucket.startedAt >= interval.start, bucket.startedAt < interval.end,
                   networkIdentifier == nil || bucket.networkIdentifier == networkIdentifier else {
                 return
             }
@@ -114,7 +130,7 @@ public enum UsageAggregator {
         var summaries: [Date: UsageSummary] = [:]
 
         for bucket in buckets {
-            guard interval.contains(bucket.startedAt),
+            guard bucket.startedAt >= interval.start, bucket.startedAt < interval.end,
                   networkIdentifier == nil || bucket.networkIdentifier == networkIdentifier else {
                 continue
             }
@@ -170,7 +186,8 @@ public enum UsageAggregator {
         while cursor < interval.end {
             points.append(UsageChartPoint(
                 date: cursor,
-                summary: summaries[cursor] ?? UsageSummary()
+                summary: summaries[cursor] ?? UsageSummary(),
+                hasMeasurement: summaries[cursor] != nil
             ))
             guard let next = calendar.date(byAdding: component, value: 1, to: cursor), next > cursor else {
                 break
