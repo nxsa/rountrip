@@ -8,7 +8,14 @@ MIN_SYSTEM_VERSION="13.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
+if [[ "$MODE" == "--release" || "$MODE" == "release" ]]; then
+    CONFIGURATION="release"
+    RELEASE_DIR="$DIST_DIR/release"
+    APP_BUNDLE="$RELEASE_DIR/$APP_NAME.app"
+else
+    CONFIGURATION="debug"
+    APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
+fi
 APP_CONTENTS="$APP_BUNDLE/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
@@ -20,7 +27,7 @@ export CLANG_MODULE_CACHE_PATH="$ROOT_DIR/.build/module-cache"
 
 # Swift 6.4's default builder records the deployment target as the linked SDK,
 # which puts AppKit into compatibility mode. Keep the two versions independent.
-BUILD_ARGS=(--build-system native --scratch-path "$ROOT_DIR/.build/app")
+BUILD_ARGS=(--build-system native --scratch-path "$ROOT_DIR/.build/app" -c "$CONFIGURATION")
 swift build "${BUILD_ARGS[@]}"
 BUILD_BINARY="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/$APP_NAME"
 SDK_MAJOR="$(xcrun --sdk macosx --show-sdk-version | cut -d. -f1)"
@@ -30,9 +37,13 @@ if [[ "$LINKED_MAJOR" != "$SDK_MAJOR" ]]; then
     exit 1
 fi
 
-pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+if [[ "$CONFIGURATION" == "debug" ]]; then
+    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+fi
 
-rm -rf "$APP_BUNDLE"
+if [[ -e "$APP_BUNDLE" ]]; then
+    rm -rf "$APP_BUNDLE"
+fi
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
@@ -83,6 +94,22 @@ open_app() {
 }
 
 case "$MODE" in
+    --release|release)
+        ARCHIVE="$RELEASE_DIR/$APP_NAME-macOS.zip"
+        rm -f "$ARCHIVE"
+        ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ARCHIVE"
+        IMAGE="$RELEASE_DIR/$APP_NAME-macOS.dmg"
+        STAGING="$RELEASE_DIR/.dmg-staging"
+        rm -rf "$STAGING"
+        mkdir -p "$STAGING"
+        ditto "$APP_BUNDLE" "$STAGING/$APP_NAME.app"
+        ln -s /Applications "$STAGING/Applications"
+        hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING" -ov -format UDZO "$IMAGE"
+        rm -rf "$STAGING"
+        echo "Release app: $APP_BUNDLE"
+        echo "Installer disk image: $IMAGE"
+        echo "Install archive: $ARCHIVE"
+        ;;
     run)
         open_app
         ;;
@@ -103,7 +130,7 @@ case "$MODE" in
         pgrep -x "$APP_NAME" >/dev/null
         ;;
     *)
-        echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
+        echo "usage: $0 [run|--release|--debug|--logs|--telemetry|--verify]" >&2
         exit 2
         ;;
 esac

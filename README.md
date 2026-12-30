@@ -4,11 +4,13 @@ Roundtrip is a native, local-first macOS menu bar app that monitors network data
 
 It has no account, cloud sync, or analytics service. Usage data is stored locally in SQLite.
 
-## Current status
+## Features
 
-The SwiftPM foundation, accounting engine, SQLite persistence, calendar-based aggregation, menu bar popover, overview, network detail chart, settings, diagnostics, and deterministic tests are implemented. Roundtrip runs as a menu-bar-only accessory app and does not appear in the Dock.
-
-The accounting and persistence paths are verified by the test suite. All six calendar periods are now exposed in the overview and network-detail selectors, and the native command menu provides keyboard paths for the overview, each period, and network detail. Day boundaries use the system’s autoupdating calendar, and the live network provider stores Wi-Fi usage under the SSID when macOS location permission is available.
+- Tracks download and upload usage for Wi-Fi, Ethernet, VPN, and hotspot connections.
+- Shows daily, weekly, and monthly summaries, charts, and per-network history.
+- Provides shared date controls on Overview and Networks, with presets, custom ranges, and calendar navigation.
+- Exports usage as CSV and stores history locally in SQLite.
+- Runs as a menu-bar-only app without a Dock icon.
 
 ## Requirements
 
@@ -23,6 +25,20 @@ Choose **Settings → Appearance → Menu bar display** or **More actions → Me
 
 Choose **Large** under Settings → Appearance → Text size to make the dashboard and menu bar popover easier to read.
 
+## Install a local release build
+
+Build an optimized app bundle, disk image, and ZIP archive:
+
+```sh
+./script/build_and_run.sh --release
+```
+
+The files are written to `dist/release/Roundtrip.app`, `dist/release/Roundtrip-macOS.dmg`, and `dist/release/Roundtrip-macOS.zip`. Open the DMG and drag Roundtrip into Applications. Launch it from Applications or Spotlight. The app may ask for Location Services permission so macOS can provide the connected Wi-Fi network name. Network usage tracking continues if permission is declined.
+
+Download the latest installer from [GitHub Releases](https://github.com/nxsa/rountrip/releases/latest/download/Roundtrip-macOS.dmg).
+
+The local release archive is not signed or notarized. This build is intended for local installation and review.
+
 ## Build and test
 
 From the repository root:
@@ -34,7 +50,7 @@ swift build --build-system native --scratch-path .build/app
 
 For Liquid Glass, use Xcode 26 or later. The deployment target stays at macOS 13. The default Swift 6.4 builder on the development Mac recorded SDK 13 in the executable even with the macOS 27 SDK selected. The launch script uses SwiftPM’s native builder and checks the linked SDK before replacing the existing app. This builder is deprecated, so revisit the workaround when updating Swift.
 
-To build the app bundle and launch it:
+To build and launch the debug app:
 
 ```sh
 ./script/build_and_run.sh
@@ -46,7 +62,7 @@ To launch and verify that the process starts:
 ./script/build_and_run.sh --verify
 ```
 
-The run script stages the SwiftPM executable as `dist/Roundtrip.app` before launching it with macOS `open`.
+The run script stages the debug app as `dist/Roundtrip.app` before launching it with macOS `open`. The release command writes to its own directory and does not replace or launch the debug app.
 
 ## Architecture
 
